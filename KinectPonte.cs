@@ -27,6 +27,7 @@ class KinectPonte
         {"ls", JointType.ShoulderLeft}, {"rs", JointType.ShoulderRight},
         {"le", JointType.ElbowLeft},    {"re", JointType.ElbowRight},
         {"lw", JointType.WristLeft},    {"rw", JointType.WristRight},
+        {"lhd", JointType.HandLeft},    {"rhd", JointType.HandRight},
         {"lh", JointType.HipLeft},      {"rh", JointType.HipRight}
     };
 
