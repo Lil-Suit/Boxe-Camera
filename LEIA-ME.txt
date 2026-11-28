@@ -13,7 +13,7 @@ JOGAR COM O KINECT DO XBOX 360 (precisa de um PC com Windows 8, 10 ou 11)
 1. Compre o "adaptador de energia/USB do Kinect" (Kinect Power Supply Adapter).
    O Kinect 360 não liga direto no USB: o adaptador vai na tomada e no USB do PC.
 2. Instale o "Kinect for Windows SDK 1.8" (site da Microsoft, grátis).
-3. Deixe boxe.html, KinectPonte.cs e compilar_e_rodar.bat na mesma pasta.
+3. Deixe boxe.html, a pasta lib, KinectPonte.cs e compilar_e_rodar.bat na mesma pasta.
 4. Dê dois cliques em compilar_e_rodar.bat. Na primeira vez ele compila a ponte.
    O Chrome abre em http://localhost:8181/ . No jogo, escolha Sensor = Kinect.
 5. Fique a uns 2 metros, de frente. Faça a guarda (luvas no rosto) para começar.

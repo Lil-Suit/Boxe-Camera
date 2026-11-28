@@ -159,10 +159,11 @@ class KinectPonte
     {
         try
         {
-            string nome = Path.GetFileName(ctx.Request.Url.AbsolutePath);
+            string nome = ctx.Request.Url.AbsolutePath.TrimStart('/');
             if (string.IsNullOrEmpty(nome)) nome = "boxe.html";
+            if (nome.Contains("..") || !System.Text.RegularExpressions.Regex.IsMatch(nome, "^[A-Za-z0-9_./-]+$")) nome = "_";
             string pasta = AppDomain.CurrentDomain.BaseDirectory;
-            string caminho = Path.Combine(pasta, nome);
+            string caminho = Path.Combine(pasta, nome.Replace('/', Path.DirectorySeparatorChar));
             if (!File.Exists(caminho) || !(nome.EndsWith(".html") || nome.EndsWith(".js") || nome.EndsWith(".css")))
             {
                 ctx.Response.StatusCode = 404;
