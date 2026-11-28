@@ -1045,19 +1045,27 @@ function render3D(dt){
  // seu corpo em primeira pessoa: ombro, braço, cotovelo, antebraço e luva (presos na câmera)
  for(let i=0;i<2;i++){const hd=i?'R':'L',sd=i?1:-1,gl=G.pg[i],fa=G.fa[i],ar=G.arm[i],parts=[gl,fa,ar.sho,ar.ua,ar.elb];let X,Y,Z,Sx,Sy,Sz,Em=null,glow=0;
   if(cfg.src==='teclado'){const lp=lastPunch&&now-lastPunch.t<380&&(lastPunch.hand===hd);
-   if(lp){const e=Math.sin(clamp((now-lastPunch.t)/380,0,1)*PI),tz=.75;X=lerp(sd*.095,(lastPunch.px.x-VX)*tz/FOC,e);Y=lerp(.005,(HOR-lastPunch.px.y)*tz/FOC,e);Z=lerp(.27,tz,e)}else{Z=.27;X=sd*.095;Y=.005}Sx=sd*.2;Sy=-.28;Sz=.02}
+   if(lp){const e=Math.sin(clamp((now-lastPunch.t)/380,0,1)*PI),ty=lastPunch.type,kd=ty.startsWith('cruzado')?'cruzado':ty.startsWith('gancho')?'gancho':'reto',tz={reto:.75,cruzado:.52,gancho:.46}[kd],st={reto:[sd*.095,.005,.27],cruzado:[sd*.34,-.02,.3],gancho:[sd*.06,-.3,.3]}[kd];
+    ar.kind=kd;ar.pa=e;X=lerp(st[0],(lastPunch.px.x-VX)*tz/FOC,e);Y=lerp(st[1],(HOR-lastPunch.px.y)*tz/FOC,e);Z=lerp(st[2],tz,e)}else{Z=.27;X=sd*.095;Y=.005;ar.pa=0}Sx=sd*.2;Sy=-.28;Sz=.02}
   else{const q=handRel3(hd),f=HF[hd];if(!q||!f.sh){parts.forEach(m=>m.visible=false);continue}X=q.x;Y=q.y;Z=q.z;
    Sx=f.sh.x;Sy=f.sh.y;Sz=f.sh.z;if(f.el)Em=v3(f.el.x,f.el.y,-f.el.z);glow=det[hd].state==='go'?.35:0}
   // na guarda, a luva assenta dos lados do rosto, na altura da testa (como a guarda de boxe)
-  if(cfg.src!=='teclado'){const D=det[hd],lh=D.hist[D.hist.length-1],go=D.state==='go'&&now-(D.endT||0)>250&&(!lh||!D.start||lh.er>=D.start.er-.03);ar.pa=lerp(ar.pa||0,go?1:0,1-Math.exp(-dt*(go?22:9)));if(ar.pa>.02){const zt=.26+.5*ar.pa;if(Z<zt){const k=(zt-Z)/Math.max(.01,zt-.26)*ar.pa;X=lerp(X,X*.55,k);Y=lerp(Y,Math.max(Y,-.06),k);Z=zt}}}
+  if(cfg.src!=='teclado'){const D=det[hd],lh=D.hist[D.hist.length-1],go=D.state==='go'&&now-(D.endT||0)>250&&(!lh||!D.start||lh.er>=D.start.er-.03);ar.pa=lerp(ar.pa||0,go?1:0,1-Math.exp(-dt*(go?22:9)));
+   if(go&&D.start&&lh&&pose){const w=pose.w,inw=Math.sign(w[hd==='L'?'rs':'ls'].x-w[hd==='L'?'ls':'rs'].x)||(hd==='L'?1:-1),lat=(lh.r.x-D.start.r.x)*inw,up=lh.r.y-D.start.r.y,gain=lh.ext-D.start.ext;
+    ar.kind=up>.06&&up>Math.abs(lat)*.8&&up>gain*.9?'gancho':lat>.06&&lat>gain*.7?'cruzado':'reto'}
+   const pa=ar.pa;
+   if(pa>.02){if(ar.kind==='cruzado'){X=lerp(X,lerp(sd*.32,-sd*.06,pa),pa);Y=lerp(Y,-.03,pa);Z=Math.max(Z,.3+.22*pa)}         // cruzado: arco na horizontal, cotovelo dobrado
+    else if(ar.kind==='gancho'){X=lerp(X,sd*.04,pa);Y=lerp(Y,lerp(-.3,-.03,pa),pa);Z=Math.max(Z,.3+.16*pa)}                    // gancho: sobe de baixo até o queixo
+    else{const zt=.26+.5*pa;if(Z<zt){const k=(zt-Z)/Math.max(.01,zt-.26)*pa;X=lerp(X,X*.55,k);Y=lerp(Y,Math.max(Y,-.06),k);Z=zt}}}}
   const ext=clamp((Z-.26)/.46,0,1),inG=cfg.src==='teclado'?(Z<.28?1:0):(def.guard?1:.4)*(1-clamp((ext-.05)/.25,0,1))*(1-clamp((ar.pa||0)*4,0,1));
   X=lerp(X,sd*.1,.55*inG);Y=lerp(Y,.025,.55*inG);Z=lerp(Z,.25,.55*inG);
   // braço e cotovelo só aparecem quando você solta o golpe
   ar.k=lerp(ar.k||0,clamp((ext-.12)/.25,0,1),1-Math.exp(-dt*16));
   const S=v3(Sx,Sy,-Sz),B=v3(X,Y,-Z);
   // cotovelo por cinemática inversa: tamanho fixo dos ossos, dobrando para onde o seu cotovelo de verdade está
-  const d=B.clone().sub(S);let n=d.length()||1e-3;let l=.36;if(n>2*l*.995)l=n/2/.995;const dir=d.multiplyScalar(1/n),a=n/2,h=Math.sqrt(Math.max(0,l*l-a*a));
+  const d=B.clone().sub(S);let n=d.length()||1e-3;let l=.36;if((ar.pa||0)>.05&&ar.kind==='cruzado')l=Math.max(l,n/2/.72);if(n>2*l*.995)l=n/2/.995;const dir=d.multiplyScalar(1/n),a=n/2,h=Math.sqrt(Math.max(0,l*l-a*a));
   let pole=Em?Em.clone().sub(S.clone().add(B).multiplyScalar(.5)):v3(sd*.5,-1,-.1);pole.sub(dir.clone().multiplyScalar(pole.dot(dir)));if(pole.lengthSq()<1e-6)pole.set(sd*.5,-1,-.1).sub(dir.clone().multiplyScalar(dir.y*-1));pole.normalize();
+  if((ar.pa||0)>.05&&ar.kind!=='reto'){const pk=ar.kind==='cruzado'?v3(sd,.55,.15):v3(sd*.35,-1,.1);pk.sub(dir.clone().multiplyScalar(pk.dot(dir))).normalize();pole.lerp(pk,clamp(ar.pa*1.5,0,1)).normalize()}
   const E=S.clone().add(dir.clone().multiplyScalar(a)).add(pole.multiplyScalar(h));
   parts.forEach(m=>m.visible=true);ar.sho.visible=false;const kv=ar.k>.03;ar.ua.visible=ar.elb.visible=fa.visible=kv;
   seg(ar.ua,S,E);ar.ua.scale.x=ar.ua.scale.z=.78*ar.k;ar.elb.position.copy(E);ar.elb.scale.setScalar(.82*ar.k);
