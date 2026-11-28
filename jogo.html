@@ -294,7 +294,7 @@ function headEvent(type,dir){
  if(cfg.mode==='luta')fightHead(type,dir);else padHead(type,dir);
 }
 const ZG=()=>cfg.src==='kinect'?1:1.45;
-function fp(w,k){const q=w[k],hd=w.head,Z=Math.max(.2,(q.z-hd.z)*ZG()+.34);return{x:VX+FOC*(q.x-hd.x)/Z,y:HOR-FOC*(q.y-hd.y-.03)/Z,Z}}
+function fp(w,k){const q=w[k],hd=w.head,Z=Math.max(.15,(q.z-hd.z)*ZG()+.14);return{x:VX+FOC*(q.x-hd.x)/Z,y:HOR-FOC*(q.y-hd.y+.015)/Z,Z}}
 let lastNear=0;
 function distCheck(){
  if(!pose)return null;
@@ -319,8 +319,8 @@ function onPose(p){
  for(const hd of['L','R']){const q=hd==='L'?p.fpL:p.fpR,el=fp(w,hd==='L'?'le':'re'),f=HF[hd];
   oe(f.x,q.x,p.t,FOC*.4);oe(f.y,q.y,p.t,FOC*.4);f.t=p.t;f.ex=el.x;f.ey=el.y;
   f.size=lerp(f.size,clamp(FOC*.05/q.Z,12,W*.2),.45);f.Z=lerp(f.Z||q.Z,q.Z,.45);f.eZ=el.Z;
-  const cl=k=>{const a=w[k],c=w.head;return{x:a.x-c.x,y:a.y-c.y-.03,z:(a.z-c.z)*ZG()+.34}},sm=(a,b,t)=>a?{x:lerp(a.x,b.x,t),y:lerp(a.y,b.y,t),z:lerp(a.z,b.z,t)}:b;
-  f.sh=sm(f.sh,cl(hd==='L'?'ls':'rs'),.3);f.el=sm(f.el,cl(hd==='L'?'le':'re'),.45)}
+  const cl=(k,o,mn)=>{const a=w[k],c=w.head;return{x:a.x-c.x,y:a.y-c.y+.015,z:Math.max(mn,(a.z-c.z)*ZG()+o)}},sm=(a,b,t)=>a?{x:lerp(a.x,b.x,t),y:lerp(a.y,b.y,t),z:lerp(a.z,b.z,t)}:b;
+  f.sh=sm(f.sh,cl(hd==='L'?'ls':'rs',.2,.2),.3);f.el=sm(f.el,cl(hd==='L'?'le':'re',.14,.12),.45)}
  headUpdate(h,p.t);
  if(app==='play'&&cfg.mode==='luta')bodyMove(p,sw,l,r);
  if(app==='play'&&cfg.src==='camera'&&now-lastNear>5000){const dc=distCheck();if(dc&&!dc.ok&&dc.pct<.3){lastNear=now;tip('Muito perto da câmera: dê um passo para trás',1500)}}
@@ -1028,14 +1028,13 @@ function render3D(dt){
  // seu corpo em primeira pessoa: ombro, braço, cotovelo, antebraço e luva (presos na câmera)
  for(let i=0;i<2;i++){const hd=i?'R':'L',sd=i?1:-1,gl=G.pg[i],fa=G.fa[i],ar=G.arm[i],parts=[gl,fa,ar.sho,ar.ua,ar.elb];let X,Y,Z,Sx,Sy,Sz,Em=null,glow=0;
   if(cfg.src==='teclado'){const lp=lastPunch&&now-lastPunch.t<200&&(lastPunch.hand===hd);
-   if(lp){Z=.72;X=(lastPunch.px.x-VX)*Z/FOC;Y=(HOR-lastPunch.px.y)*Z/FOC}else{Z=.42;X=sd*.13;Y=-.17}Sx=sd*.2;Sy=-.27;Sz=.36}
+   if(lp){Z=.75;X=(lastPunch.px.x-VX)*Z/FOC;Y=(HOR-lastPunch.px.y)*Z/FOC}else{Z=.27;X=sd*.095;Y=.005}Sx=sd*.21;Sy=-.32;Sz=.2}
   else{const p=handPos(hd),f=HF[hd];if(!p||!f.sh){parts.forEach(m=>m.visible=false);continue}Z=f.Z||.5;X=(p.x-VX)*Z/FOC;Y=(HOR-p.y)*Z/FOC;
-   Sx=f.sh.x;Sy=f.sh.y;Sz=f.sh.z;if(f.el)Em=v3(f.el.x,f.el.y-.03,-(f.el.z+.12));glow=det[hd].state==='go'?.35:0}
-  Z+=.12;Y-=.03;
-  const S=v3(Sx,Sy-.03,-(Sz+.12)),B=v3(X,Y,-Z);
+   Sx=f.sh.x;Sy=f.sh.y;Sz=f.sh.z;if(f.el)Em=v3(f.el.x,f.el.y,-f.el.z);glow=det[hd].state==='go'?.35:0}
+  const S=v3(Sx,Sy,-Sz),B=v3(X,Y,-Z);
   // cotovelo por cinemática inversa: tamanho fixo dos ossos, dobrando para onde o seu cotovelo de verdade está
   const d=B.clone().sub(S);let n=d.length()||1e-3;let l=.27;if(n>2*l*.995)l=n/2/.995;const dir=d.multiplyScalar(1/n),a=n/2,h=Math.sqrt(Math.max(0,l*l-a*a));
-  let pole=Em?Em.clone().sub(S.clone().add(B).multiplyScalar(.5)):v3(sd*.45,-1,.35);pole.sub(dir.clone().multiplyScalar(pole.dot(dir)));if(pole.lengthSq()<1e-6)pole.set(sd*.45,-1,.35).sub(dir.clone().multiplyScalar(dir.y*-1));pole.normalize();
+  let pole=Em?Em.clone().sub(S.clone().add(B).multiplyScalar(.5)):v3(sd*.5,-1,-.1);pole.sub(dir.clone().multiplyScalar(pole.dot(dir)));if(pole.lengthSq()<1e-6)pole.set(sd*.5,-1,-.1).sub(dir.clone().multiplyScalar(dir.y*-1));pole.normalize();
   const E=S.clone().add(dir.clone().multiplyScalar(a)).add(pole.multiplyScalar(h));
   parts.forEach(m=>m.visible=true);
   ar.sho.position.copy(S);ar.sho.scale.set(1.1,1,1);seg(ar.ua,S,E);ar.ua.scale.x=ar.ua.scale.z=.9;ar.elb.position.copy(E);
