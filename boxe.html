@@ -570,7 +570,7 @@ function updateFight(dt){
  let dx=o.wx-WD.P.x,dz=o.wz-WD.P.z,dist=Math.hypot(dx,dz)||.01;
  if(now>o.planT&&o.state==='idle'){const onR=now-WD.onRopes<900,r=Math.random();
   o.plan=onR&&r<.75?'pressiona':r<.4?'pressiona':r<.75?'circula':'espera';o.circ=Math.random()<.5?-1:1;o.planT=now+900+Math.random()*1600}
- let dd={pressiona:.82,circula:1.0,espera:1.3,recua:1.9}[o.plan];if(o.state!=='idle')dd=Math.min(dd,.9);
+ let dd={pressiona:.78,circula:.95,espera:1.25,recua:1.85}[o.plan];if(o.state!=='idle')dd=Math.min(dd,.86);
  const rd=o.plan==='recua'?dd:o.plan==='pressiona'||o.state!=='idle'?Math.min(dist,dd):clamp(dist,.8,dd+.5);
  const ang=Math.atan2(dx,dz)+(o.plan==='circula'?o.circ*dt*.5:0),tx=WD.P.x+Math.sin(ang)*rd,tz=WD.P.z+Math.cos(ang)*rd;
  const mx=tx-o.wx,mz=tz-o.wz,md=Math.hypot(mx,mz),spd=[1,1.25,1.5][cfg.level]*(o.plan==='recua'?1.15:1);
@@ -956,7 +956,7 @@ function makeGlove(c,thumbSide){
  const g=new T.Group(),m=mat(c,.3,.05),dk=mat(new T.Color(c).multiplyScalar(.45).getHex(),.4),wh=mat(0xf4f4f4,.5);
  const wrap=new T.Mesh(new T.CylinderGeometry(.04,.043,.07,16),wh),wj=new T.Mesh(new T.SphereGeometry(.041,14,10),wh);wrap.position.y=-.125;wj.position.y=-.16;g.add(wrap,wj);wrap.castShadow=wj.castShadow=true;
  const fist=new T.Mesh(new T.SphereGeometry(.07,22,16),m);fist.scale.set(1,1.12,1.08);fist.position.y=.03;
- const thumb=new T.Mesh(new T.SphereGeometry(.032,14,10),m);thumb.scale.set(1,1.5,1);thumb.position.set(thumbSide*.06,0,.03);
+ const thumb=new T.Mesh(new T.SphereGeometry(.032,14,10),m);thumb.scale.set(1,1.5,1);thumb.position.set(thumbSide*.06,0,-.03);
  const cuff=new T.Mesh(new T.CylinderGeometry(.052,.048,.09,18),dk);cuff.position.y=-.06;
  const band=new T.Mesh(new T.CylinderGeometry(.054,.054,.022,18),wh);band.position.y=-.05;
  [fist,thumb,cuff,band].forEach(o=>{o.castShadow=true;g.add(o)});g.userData.m=m;return g}
@@ -982,15 +982,15 @@ function buildBoxer(st){
  if(st.cap){P.hair=add(new T.Mesh(new T.SphereGeometry(.112,22,12,0,2*PI,0,PI*.5),mat(st.cap,.6)));P.brim=add(new T.Mesh(new T.CylinderGeometry(.1,.1,.012,20,1,false,0,PI),mat(st.cap,.6)))}
  else P.hair=add(new T.Mesh(new T.SphereGeometry(.11,22,12,0,2*PI,0,PI*.42),hair));
  P.ua=two(()=>cyl(.054,.046,body));P.fa=two(()=>cyl(.046,.037,skin));P.sho=two(()=>sph(.072,body));P.elb=two(()=>sph(.046,skin));
- P.hand=st.mitts?two(makeMitt):[makeGlove(st.glove,1),makeGlove(st.glove,-1)];P.hand.forEach(h=>g.add(h));
+ P.hand=st.mitts?two(makeMitt):[makeGlove(st.glove,-1),makeGlove(st.glove,1)];P.hand.forEach(h=>g.add(h));
  g.rotation.order='YXZ';g.userData={P,st,hand:null};G.sc.add(g);return g}
 // coloca um cilindro (altura 1) entre dois pontos
 function seg(m,A,B){const d=G.V.copy(B).sub(A),l=d.length()||1e-4;m.position.copy(A).add(B).multiplyScalar(.5);m.scale.set(1,l,1);m.quaternion.setFromUnitVectors(G.UP,d.multiplyScalar(1/l))}
 const v3=(x,y,z)=>new T.Vector3(x,y,z);
 // cotovelo por cinemática inversa (dois ossos), cotovelo apontando para baixo e para fora
-function ik3(S,Hd,l1,l2,sd){const d=Hd.clone().sub(S);let n=d.length();const mx=l1+l2-.002;if(n>mx){d.multiplyScalar(mx/n);n=mx}n=Math.max(n,.05);
+function ik3(S,Hd,l1,l2,sd,pl){const d=Hd.clone().sub(S);let n=d.length();const mx=l1+l2-.002;if(n>mx){d.multiplyScalar(mx/n);n=mx}n=Math.max(n,.05);
  const dir=d.clone().multiplyScalar(1/n),a=(l1*l1-l2*l2+n*n)/(2*n),h=Math.sqrt(Math.max(0,l1*l1-a*a));
- const pole=v3(sd*.55,-1,-.35);pole.sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize();
+ const pole=pl?v3(pl[0],pl[1],pl[2]):v3(sd*.55,-1,-.35);pole.sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize();
  return{E:S.clone().add(dir.clone().multiplyScalar(a)).add(pole.multiplyScalar(h)),H:S.clone().add(dir.multiplyScalar(n))}}
 // pose: {duck,lean,hx,hz,tilt,hurt,ko,hands:[{x,y,z,glow,rotY,rotX}]} em metros, no espaço local (frente = +z)
 function poseBoxer(g,ps){
@@ -1012,14 +1012,20 @@ function poseBoxer(g,ps){
  for(let i=0;i<2;i++){const sd=i?1:-1,cl=ps.hurt>.4||ps.ko>0;L(P.ear[i],sd*.098,-.01,0,.7,1.2,1);L(P.eye[i],sd*.037,.012,.088,1,cl?.15:1,.6);L(P.pupil[i],sd*.037,.012,.098,cl?0:1,cl?0:1,cl?0:1);
   L(P.brow[i],sd*.038,.04,.094);P.brow[i].rotation.z=(ps.tilt||0)+sd*(ps.hurt>.3?.35:-.3)}
  L(P.nose,0,-.012,.1,.8,1.1,.7);L(P.mouth,0,-.062,.088);L(P.mg,0,-.06,.089,ps.hurt>.3?1:0,ps.hurt>.3?1:0,1);
- for(let i=0;i<2;i++){const sd=i?1:-1,S=U(sd*.215,1.4,0),h=ps.hands[i],t=v3(h.x,h.y,h.z),AL=ps.arm||.29,dd=ps.dirs&&ps.dirs[i];
-  let k;if(dd){const E=S.clone().add(v3(dd.ua.x,dd.ua.y,dd.ua.z).multiplyScalar(AL));k={E,H:E.clone().add(v3(dd.fa.x,dd.fa.y,dd.fa.z).multiplyScalar(AL))}}else k=ik3(S,t,AL,AL,sd);
+ for(let i=0;i<2;i++){const sd=i?1:-1,S=U(sd*.215,1.4,ps.sh?ps.sh[i]:0),h=ps.hands[i],t=v3(h.x,h.y,h.z),AL=ps.arm||.29,dd=ps.dirs&&ps.dirs[i];
+  let k;if(dd){const E=S.clone().add(v3(dd.ua.x,dd.ua.y,dd.ua.z).multiplyScalar(AL));k={E,H:E.clone().add(v3(dd.fa.x,dd.fa.y,dd.fa.z).multiplyScalar(AL))}}else k=ik3(S,t,AL,AL,sd,h.pole);
   P.sho[i].position.copy(S);seg(P.ua[i],S,k.E);P.elb[i].position.copy(k.E);seg(P.fa[i],k.E,k.H);
   const hm=P.hand[i];hm.position.copy(k.H);
   if(g.userData.st.mitts){hm.rotation.set(h.rotX||0,h.rotY||0,0);hm.scale.setScalar(h.s||1)}
-  else{const d=k.H.clone().sub(k.E).normalize().lerp(v3(0,.35,1).normalize(),.35).normalize();hm.quaternion.setFromUnitVectors(G.UP,d);hm.scale.setScalar(1)}
+  else{orientGlove(hm,k.E,k.H);hm.scale.setScalar(1)}
   hm.userData.m.emissive.setRGB(h.glow||0,0,0)}
 }
+// o eixo da luva segue o antebraço; a palma gira com ele (pronação/supinação)
+const M4o=()=>G.M4||(G.M4=new T.Matrix4());
+function orientGlove(hm,E,H){const y=H.clone().sub(E).normalize(),up=clamp((y.y-.3)/.45,0,1);
+ const palm=v3(0,-1,0).lerp(v3(0,-.15,-1),up).normalize(); // de palma para baixo até palma virada para você
+ let z=palm.multiplyScalar(-1);z.sub(y.clone().multiplyScalar(z.dot(y)));if(z.lengthSq()<1e-6)z=v3(0,0,1).sub(y.clone().multiplyScalar(y.z));z.normalize();
+ const x=y.clone().cross(z).normalize();hm.quaternion.setFromRotationMatrix(M4o().makeBasis(x,y,z))}
 function placeBoxer(g,wx,wz,face,ko,lunge){
  g.position.set(wx+Math.sin(face)*lunge,0,-(wz+Math.cos(face)*lunge));g.rotation.y=PI-face;g.rotation.x=-ko*1.35}
 /* adversário: alvos das mãos em 3D */
@@ -1029,11 +1035,11 @@ function oppHands3D(dist){
  let lunge=0;
  if(o.state==='tele'||o.state==='strike'){
   const i=o.side<0?0:1,sd=o.side,a=o.atk,c={jab:[sd*.15,1.5,.05],direto:[sd*.22,1.47,-.04],cruzado:[sd*.5,1.47,.05],gancho:[sd*.18,1.08,.16]}[a];
-  if(o.state==='tele'){const k=clamp((now-o.stT)/o.tele,0,1);T0[i]={x:c[0],y:c[1],z:c[2],glow:.25+.5*k,front:false}}
+  if(o.state==='tele'){const k=clamp((now-o.stT)/o.tele,0,1);T0[i]={x:c[0],y:c[1],z:c[2],glow:.25+.5*k,front:false,pole:a==='cruzado'?[sd,.5,-.1]:a==='gancho'?[sd*.3,-1,.25]:null}}
   else{const k=clamp((now-o.stT)/280,0,1),e=1-(1-k)**2,sn=Math.sin(e*PI);lunge=.28*Math.sin(Math.min(1,k*1.4)*PI/2);const rz=dist-.1-lunge;
    if(a==='jab'||a==='direto')T0[i]={x:lerp(c[0],-sd*.02,e),y:lerp(c[1],1.55,e),z:lerp(c[2],rz,e),front:true};
-   else if(a==='cruzado')T0[i]={x:lerp(sd*.5,-sd*.18,e),y:1.5,z:lerp(.05,rz,sn*.9+e*.1),front:true};
-   else T0[i]={x:lerp(sd*.18,sd*.03,e),y:lerp(1.08,1.55,e),z:lerp(.16,rz-.05,e),front:true}}
+   else if(a==='cruzado')T0[i]={x:lerp(sd*.5,-sd*.18,e),y:1.5,z:lerp(.05,rz,sn*.9+e*.1),front:true,pole:[sd,.5,-.1]};
+   else T0[i]={x:lerp(sd*.18,sd*.03,e),y:lerp(1.08,1.55,e),z:lerp(.16,rz-.05,e),front:true,pole:[sd*.3,-1,.25]}}
  }
  return{T:T0,lunge}}
 function render3D(dt){
@@ -1047,13 +1053,13 @@ function render3D(dt){
   const o=F.opp,dx=WD.P.x-o.wx,dz=WD.P.z-o.wz,face=Math.atan2(dx,dz),dist=Math.hypot(dx,dz);
   const {T:tg,lunge}=oppHands3D(dist);
   if(!o.h3)o.h3=tg.map(t=>({...t}));
-  const kk=1-Math.exp(-dt*16);tg.forEach((t,i)=>{const h=o.h3[i];if(t.front)Object.assign(h,t);else{h.x=lerp(h.x,t.x,kk);h.y=lerp(h.y,t.y,kk);h.z=lerp(h.z,t.z,kk);h.glow=t.glow;h.front=false}});
+  const kk=1-Math.exp(-dt*16);tg.forEach((t,i)=>{const h=o.h3[i];if(t.front)Object.assign(h,t);else{h.x=lerp(h.x,t.x,kk);h.y=lerp(h.y,t.y,kk);h.z=lerp(h.z,t.z,kk);h.glow=t.glow;h.front=false;h.pole=t.pole}});
   const sk=clamp((now-o.slipT)/420,0,1),dk=clamp((now-o.duckT)/560,0,1),hk=Math.max(0,1-(now-o.hitT)/320);
   if(o.ko)o.koK=Math.min(1,(o.koK||0)+dt*1.2);
   placeBoxer(G.opp,o.wx,o.wz,face,o.koK||0,lunge);
   poseBoxer(G.opp,{duck:Math.sin(dk*PI),lean:o.slipDir*.13*Math.sin(sk*PI),hx:o.hitDir*.035*hk,hz:-.04*hk,tilt:-o.hitDir*.4*hk*(o.hitKind==='gancho'?.3:1),tiltX:o.hitKind==='gancho'?-.5*hk:0,hurt:hk,ko:o.koK||0,hands:o.h3});
  }else if(cfg.mode==='pads')poseTrainer(dt);
- G.me.visible=true;poseMe();if(fight)collide3D(dt);
+ G.me.visible=true;poseMe(dt);if(fight)collide3D(dt);
  // (primeira pessoa desligada: agora a câmera fica atrás do seu lutador)
  G.pg.forEach(m=>m.visible=false);G.fa.forEach(m=>m.visible=false);G.arm.forEach(a=>Object.values(a).forEach(m=>m.visible=false));
  for(let i=0;i<2&&false;i++){const hd=i?'R':'L',sd=i?1:-1,gl=G.pg[i],fa=G.fa[i],ar=G.arm[i],parts=[gl,fa,ar.sho,ar.ua,ar.elb];let X,Y,Z,Sx,Sy,Sz,Em=null,glow=0;
@@ -1090,18 +1096,26 @@ function render3D(dt){
 const CS={L:{sp:0},R:{sp:0}},ARM=.32,GR=.078;
 function prj(x,y,z){const v=G.V2.set(x,y,-z).project(G.camera);return{x:(v.x+1)/2*W,y:(1-v.y)/2*H}}
 function headScreen(){const h=G.opp.userData.P.head.getWorldPosition(v3()),a=prj(h.x,h.y,-h.z),b=prj(h.x,h.y+.13,-h.z);return{x:a.x,y:a.y,r:Math.max(10,Math.abs(a.y-b.y))}}
-function poseMe(){
+// forma de cada golpe (x positivo = para fora): braço (ombro→cotovelo) e antebraço (cotovelo→punho)
+const AS={guarda:[[.1,-.7,.7],[-.25,.93,.27]],reto:[[.15,.02,1],[-.05,.02,1]],cruzado:[[.62,.06,.78],[-.92,0,.38]],gancho:[[.22,-.78,.58],[-.08,.96,.18]]};
+const nv=a=>{const n=Math.hypot(a[0],a[1],a[2])||1;return{x:a[0]/n,y:a[1]/n,z:a[2]/n}};
+function asg(kind,sd){const a=AS[kind];return{ua:nv([a[0][0]*sd,a[0][1],a[0][2]]),fa:nv([a[1][0]*sd,a[1][1],a[1][2]])}}
+function mixd(a,b,t){const f=(p,q)=>{const x=lerp(p.x,q.x,t),y=lerp(p.y,q.y,t),z=lerp(p.z,q.z,t),n=Math.hypot(x,y,z)||1;return{x:x/n,y:y/n,z:z/n}};return{ua:f(a.ua,b.ua),fa:f(a.fa,b.fa)}}
+function poseMe(dt){
  const g=G.me;placeBoxer(g,WD.P.x,WD.P.z,WD.yaw,0,0);
  const lean=-clamp(HM.hx,-.8,.8)*.2,duck=clamp(HM.hy/.55,0,1),hk=Math.max(0,1-(now-(F.meHitT||-1e4))/320);
- let hands=[{x:-.085,y:1.55,z:.27},{x:.085,y:1.55,z:.27}],dirs=null;
- if(cfg.src==='teclado')hands=[0,1].map(i=>{const sd=i?1:-1,hd=i?'L':'R';let t=hands[i];
-  if(lastPunch&&lastPunch.hand===hd&&now-lastPunch.t<380){const e=Math.sin(clamp((now-lastPunch.t)/380,0,1)*PI),ty=lastPunch.type;
-   if(ty.startsWith('cruzado'))t={x:lerp(sd*.42,-sd*.06,e),y:1.5,z:lerp(.15,.62,Math.sin(e*PI/2))};
-   else if(ty.startsWith('gancho'))t={x:sd*.05,y:lerp(1.1,1.52,e),z:lerp(.2,.52,e)};
-   else t={x:lerp(sd*.085,sd*.02,e),y:1.53,z:lerp(.27,.82,e)}}
-  return t});
- else dirs=[HF.R,HF.L].map(f=>f.ua&&f.fa?{ua:f.ua,fa:f.fa}:null);
- poseBoxer(g,{duck,lean,hx:0,hz:-.05*hk,tilt:.3*hk,hurt:hk,ko:0,hands,dirs,arm:ARM});
+ const hands=[{x:-.085,y:1.55,z:.27},{x:.085,y:1.55,z:.27}],shs=[0,0];
+ const dirs=[0,1].map(i=>{const sd=i?1:-1,hd=i?'L':'R',c=CS[hd];
+  if(cfg.src==='teclado'){let pa=0,kind='reto';if(lastPunch&&lastPunch.hand===hd&&now-lastPunch.t<380){pa=Math.sin(clamp((now-lastPunch.t)/380,0,1)*PI);const ty=lastPunch.type;kind=ty.startsWith('cruzado')?'cruzado':ty.startsWith('gancho')?'gancho':'reto'}
+   c.pa=pa;c.kind=kind;shs[i]=.14*pa;return mixd(asg('guarda',sd),asg(kind,sd),pa)}
+  const f=HF[hd];if(!f.ua)return null;
+  // você faz, ele imita; quando o golpe é reconhecido, a forma do golpe é ajeitada
+  const D=det[hd],lh=D.hist[D.hist.length-1],go=D.state==='go'&&now-(D.endT||0)>250&&(!lh||!D.start||lh.er>=D.start.er-.03);
+  if(go&&D.start&&lh&&pose){const w=pose.w,inw=Math.sign(w[hd==='L'?'rs':'ls'].x-w[hd==='L'?'ls':'rs'].x)||(hd==='L'?1:-1),lat=(lh.r.x-D.start.r.x)*inw,up=lh.r.y-D.start.r.y,gain=lh.ext-D.start.ext;
+   c.kind=up>.06&&up>Math.abs(lat)*.8&&up>gain*.9?'gancho':lat>.06&&lat>gain*.7?'cruzado':'reto'}
+  c.pa=lerp(c.pa||0,go?1:0,1-Math.exp(-dt*(go?22:9)));shs[i]=.14*c.pa;
+  const real={ua:f.ua,fa:f.fa};return c.pa>.02?mixd(real,asg(c.kind||'reto',sd),.7*c.pa):real});
+ poseBoxer(g,{duck,lean,hx:0,hz:-.05*hk,tilt:.3*hk,hurt:hk,ko:0,hands,dirs,arm:ARM,sh:shs});
  G.meG={R:g.userData.P.hand[0].getWorldPosition(v3()),L:g.userData.P.hand[1].getWorldPosition(v3())};
 }
 function segDist(p,a,b){const ab=b.clone().sub(a),t=clamp(p.clone().sub(a).dot(ab)/ab.lengthSq(),0,1);return p.distanceTo(a.clone().add(ab.multiplyScalar(t)))}
