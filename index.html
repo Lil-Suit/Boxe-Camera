@@ -75,6 +75,9 @@ code{background:#173f8a;padding:1px 6px;border-radius:5px;overflow-wrap:anywhere
 #calib p{font:400 clamp(24px,5vw,40px)/1.1 Anton,Impact,sans-serif;text-shadow:0 2px 8px #000;margin:0 0 12px}
 #calib .bar{width:min(420px,80vw);margin:0 auto}
 #calib .bar i{background:var(--ok);width:0}
+#dmeter{position:relative;width:min(420px,80vw);height:22px;margin:0 auto 10px;border:2px solid #fff;border-radius:4px;background:linear-gradient(90deg,#e3262f 0 40%,#3ddc84 40% 70%,#e3262f 70%)}
+#dmeter b{position:absolute;top:-6px;width:6px;height:30px;margin-left:-3px;background:#fff;border-radius:3px;box-shadow:0 0 6px #000;left:50%;transition:left .15s}
+#dlab{display:flex;justify-content:space-between;width:min(420px,80vw);margin:0 auto 14px;font-weight:700;text-shadow:0 1px 4px #000}
 #status{color:var(--mut);margin-top:8px}
 @media(max-width:600px){#clock{font-size:32px}.who{font-size:17px}#seq{top:calc(max(10px,env(safe-area-inset-top)) + 70px)}}
 @media(prefers-reduced-motion:reduce){.mode{transition:none}}
@@ -144,7 +147,7 @@ code{background:#173f8a;padding:1px 6px;border-radius:5px;overflow-wrap:anywhere
  <div class="r"><div class="who" id="hR">ADVERSÁRIO</div><div class="bar" id="hpO"><i></i></div></div>
 </div>
 <div id="seq"></div>
-<div id="calib"><p id="calibT">Fique em guarda: as duas luvas no rosto</p><div class="bar"><i id="calibB"></i></div></div>
+<div id="calib"><p id="calibT">Fique em guarda: as duas luvas no rosto</p><div id="dmeter"><b id="dmark"></b></div><div id="dlab"><span>perto</span><span>ideal</span><span>longe</span></div><div class="bar"><i id="calibB"></i></div></div>
 <div id="last"></div>
 <div id="tip"></div>
 <button class="btn alt" id="esc">SAIR</button>
@@ -233,7 +236,8 @@ function runDetect(t){
  const P2=i=>({x:mir?1-L[i].x:L[i].x,y:L[i].y});
  for(const k of KEYS){const i=MP[k];s[k]=P2(i);w[k]={x:-Wd[i].x,y:-Wd[i].y,z:-Wd[i].z}}
  const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
- s.lk=mid(P2(17),P2(19));s.rk=mid(P2(18),P2(20));s.lsp=[P2(17),P2(19)];s.rsp=[P2(18),P2(20)]; // centro do punho (dedos), onde fica a luva
+ s.lk=mid(P2(17),P2(19));s.rk=mid(P2(18),P2(20));
+ const W3=i=>({x:-Wd[i].x,y:-Wd[i].y,z:-Wd[i].z}),m3=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2});w.lk=m3(W3(17),W3(19));w.rk=m3(W3(18),W3(20)); // centro do punho (dedos), onde fica a luva
  onPose({t,s,w});
 }
 function startKinect(){return new Promise((res,rej)=>{
@@ -258,7 +262,7 @@ const alpha=(c,dt)=>1/(1+1/(2*PI*c*dt));
 const OE=()=>({v:null,dv:0,t:0});
 function oe(f,x,t,sw){if(f.v===null){f.v=x;f.dv=0;f.t=t;return}const dt=Math.max(.004,(t-f.t)/1000);f.t=t;
  f.dv+=alpha(4,dt)*((x-f.v)/dt-f.dv);f.v+=alpha(1.4+3.2*Math.abs(f.dv)/sw,dt)*(x-f.v)}
-const mkHF=()=>({x:OE(),y:OE(),t:0,ex:0,ey:0,depth:0,size:1,trail:[]});
+const mkHF=()=>({x:OE(),y:OE(),t:0,ex:0,ey:0,depth:0,size:40,trail:[]});
 let HF={L:mkHF(),R:mkHF()};
 function handPos(h){const f=HF[h];if(f.x.v===null||now-f.t>400)return null;const lead=clamp((now-f.t)/1000+.03,0,.09);return{x:f.x.v+f.x.dv*lead,y:f.y.v+f.y.dv*lead}}
 
@@ -288,6 +292,18 @@ function headEvent(type,dir){
  $('#last').textContent='Defesa: '+txt;
  if(cfg.mode==='luta')fightHead(type,dir);else padHead(type,dir);
 }
+const ZG=()=>cfg.src==='kinect'?1:1.45;
+function fp(w,k){const q=w[k],hd=w.head,Z=Math.max(.2,(q.z-hd.z)*ZG()+.34);return{x:VX+FOC*(q.x-hd.x)/Z,y:HOR-FOC*(q.y-hd.y-.03)/Z,Z}}
+let lastNear=0;
+function distCheck(){
+ if(!pose)return null;
+ if(cfg.src==='kinect'){const z=-(pose.w.ls.z+pose.w.rs.z)/2;return{pct:clamp((z-1)/2.4,0,1),ok:z>1.6&&z<2.8,msg:z<1.6?'Afaste-se um pouco do sensor':z>2.8?'Chegue um pouco mais perto':'Distância boa: '+z.toFixed(1)+' m'}}
+ const s=pose.s,t=(s.lh.y+s.rh.y)/2-(s.ls.y+s.rs.y)/2,hip=(s.lh.y+s.rh.y)/2;
+ const pct=clamp((.46-t)/.36,0,1);
+ if(s.head.y<.05)return{pct,ok:false,msg:'Sua cabeça está cortada: afaste-se ou abaixe o celular'};
+ if(hip>.97||t>.31)return{pct:Math.min(pct,.3),ok:false,msg:'Afaste-se do celular (quero ver sua cintura)'};
+ if(t<.19)return{pct,ok:false,msg:'Chegue um pouco mais perto'};
+ return{pct,ok:true,msg:'Distância boa'}}
 function onPose(p){
  pose=p;const s=p.s;
  if(!s.lk){const e=(w,el)=>({x:w.x+(w.x-el.x)*.3,y:w.y+(w.y-el.y)*.3});s.lk=e(s.lw,s.le);s.rk=e(s.rw,s.re)}
@@ -296,15 +312,15 @@ function onPose(p){
  anc.msx=(l.x+r.x)/2;
  const lk=vmap(s.lk),rk=vmap(s.rk);
  def.guard=d2(lk,h)<sw*.85&&d2(rk,h)<sw*.85;
- for(const hd of['L','R']){const q=hd==='L'?lk:rk,el=vmap(s[hd==='L'?'le':'re']),f=HF[hd];
-  oe(f.x,q.x,p.t,sw);oe(f.y,q.y,p.t,sw);f.t=p.t;f.ex=el.x;f.ey=el.y;
-  const fw=p.w[hd==='L'?'lw':'rw'].z-p.w[hd==='L'?'ls':'rs'].z;f.depth=lerp(f.depth,clamp(fw,-.1,.6),.5);
-  // tamanho da luva = distância da mão até a câmera (mão mais perto parece maior)
-  const sp=s[hd==='L'?'lsp':'rsp'],byDepth=1+Math.max(0,f.depth)*.9;
-  let ratio=byDepth;if(sp){const span=d2(vmap(sp[0]),vmap(sp[1]));ratio=.55*clamp(span/(.2*sw),.55,2.6)+.45*byDepth}
-  f.size=lerp(f.size,ratio,.4)}
+ // luvas em primeira pessoa: a posição 3D do punho em relação à sua cabeça vira a posição na tela
+ const w=p.w;if(!w.lk){const e=(a,b)=>({x:a.x+(a.x-b.x)*.35,y:a.y+(a.y-b.y)*.35,z:a.z+(a.z-b.z)*.35});w.lk=e(w.lw,w.le);w.rk=e(w.rw,w.re)}
+ p.fpL=fp(w,'lk');p.fpR=fp(w,'rk');
+ for(const hd of['L','R']){const q=hd==='L'?p.fpL:p.fpR,el=fp(w,hd==='L'?'le':'re'),f=HF[hd];
+  oe(f.x,q.x,p.t,FOC*.4);oe(f.y,q.y,p.t,FOC*.4);f.t=p.t;f.ex=el.x;f.ey=el.y;
+  f.size=lerp(f.size,clamp(FOC*.05/q.Z,12,W*.2),.45)}
  headUpdate(h,p.t);
  if(app==='play'&&cfg.mode==='luta')bodyMove(p,sw,l,r);
+ if(app==='play'&&cfg.src==='camera'&&now-lastNear>5000){const dc=distCheck();if(dc&&!dc.ok&&dc.pct<.3){lastNear=now;tip('Muito perto da câmera: dê um passo para trás',1500)}}
  detect(p);
 }
 
@@ -316,7 +332,7 @@ function detect(p){
  for(const h of['L','R']){
   const S=p.w[h==='L'?'ls':'rs'],E=p.w[h==='L'?'le':'re'],Wr=p.w[h==='L'?'lw':'rw'],r=relW(p,h),d=det[h],ext=d3(Wr,S);
   const er=ext/Math.max(.05,d3(S,E)+d3(E,Wr)),hy=Wr.y-S.y; // er=1 braço totalmente esticado
-  d.hist.push({t:p.t,r,ext,er,hy,s:p.s[h==='L'?'lk':'rk']});
+  d.hist.push({t:p.t,r,ext,er,hy,s:h==='L'?p.fpL:p.fpR});
   while(d.hist.length>24||(d.hist.length&&p.t-d.hist[0].t>700))d.hist.shift();
   const n=d.hist.length;if(n<3)continue;
   const a=d.hist[n-3],b=d.hist[n-1],dt=(b.t-a.t)/1000;if(dt<=0)continue;
@@ -348,11 +364,11 @@ function classify(h,d,p){
  const straight=type==='jab'||type==='direto',sn=cfg.sens;
  if(d.peak<2/sn)return;
  if(straight){
-  if(d.maxEr<1-.075*sn||d.best.hy<-.22){if(d.maxEr>.75&&now-classify.warn>1200){classify.warn=now;const q=vmap(d.best.s);pop(q.x,q.y,'ESTIQUE O BRAÇO','#ffde59',24)}return}
+  if(d.maxEr<1-.075*sn||d.best.hy<-.22){if(d.maxEr>.75&&now-classify.warn>1200){classify.warn=now;const q=d.best.s;pop(q.x,q.y,'ESTIQUE O BRAÇO','#ffde59',24)}return}
  }else if(type.startsWith('cruzado')){if(e.er<.58||e.hy<-.2||e.hy>.35)return}
  else if(e.er<.48||e.hy<-.15)return;
  const at=straight?d.best.s:e.s;
- punch({type,hand:h,speed:d.peak,px:vmap(at)});
+ punch({type,hand:h,speed:d.peak,px:{x:at.x,y:at.y}});
 }
 
 /* ---------- teclado ---------- */
@@ -388,10 +404,10 @@ function punch(ev){
 /* ---------- o ringue (mundo 3D visto pelos seus olhos) ---------- */
 // medidas em metros. x = lados, z = frente (para as cordas do fundo), y = altura
 const RING=3,FR=.3,EYE=1.55,HEADR=.11,NEAR=.15;
-const WD={P:{x:0,z:-1.1},yaw:0,onRopes:-1e4,ropeTip:0};
+const WD={P:{x:0,z:-1.1},yaw:0,onRopes:-1e4,ropeTip:0,ho:{x:0,y:0}};
 let FOC=500,HOR=250,VX=200;
-function setView(){FOC=Math.min(W*1.25,H*.72);VX=base?clamp(base.x,W*.3,W*.7):W/2;HOR=base?clamp(base.y,H*.24,H*.46):H*.34}
-function cam(x,y,z){const dx=x-WD.P.x,dz=z-WD.P.z,s=Math.sin(WD.yaw),c=Math.cos(WD.yaw);return{r:dx*c-dz*s,u:y-EYE,f:dx*s+dz*c}}
+function setView(){FOC=Math.min(W*1.25,H*.72);VX=W/2;HOR=H*.36}
+function cam(x,y,z){const s=Math.sin(WD.yaw),c=Math.cos(WD.yaw),dx=x-WD.P.x-c*WD.ho.x,dz=z-WD.P.z+s*WD.ho.x;return{r:dx*c-dz*s,u:y-EYE-WD.ho.y,f:dx*s+dz*c}}
 function scr(q){return{x:VX+FOC*q.r/q.f,y:HOR-FOC*q.u/q.f}}
 function cut(A,B){const t=(NEAR-A.f)/(B.f-A.f);return{r:A.r+(B.r-A.r)*t,u:A.u+(B.u-A.u)*t,f:NEAR}}
 function seg3(a,b){let A=cam(...a),B=cam(...b);if(A.f<NEAR&&B.f<NEAR)return null;if(A.f<NEAR)A=cut(A,B);else if(B.f<NEAR)B=cut(B,A);return[scr(A),scr(B),Math.min(A.f,B.f)]}
@@ -523,6 +539,7 @@ function updateFight(dt){
  F.time-=dt;
  if(F.time<=0){F.time=0;if(F.round<3){F.phase='intervalo';F.breakT=8;F.php=Math.min(100,F.php+12);F.ohp=Math.min(100,F.ohp+8);bell(2);tip('Intervalo · respire',2500);o.state='idle';o.resolved=true}else endFight('pontos');return}
  applyMove(dt);
+ {const k=1-Math.exp(-dt*12);WD.ho.x+=(clamp(HM.hx,-.8,.8)*.22-WD.ho.x)*k;WD.ho.y+=(-clamp(HM.hy,0,.9)*.32-WD.ho.y)*k}
  let dx=o.wx-WD.P.x,dz=o.wz-WD.P.z,dist=Math.hypot(dx,dz)||.01;
  if(now>o.planT&&o.state==='idle'){const onR=now-WD.onRopes<900,r=Math.random();
   o.plan=onR&&r<.75?'pressiona':r<.4?'pressiona':r<.75?'circula':'espera';o.circ=Math.random()<.5?-1:1;o.planT=now+900+Math.random()*1600}
@@ -566,7 +583,7 @@ function resolveAttack(){
  if(F.php<=0)endFight('levou')
 }
 function fightHead(type){
- if(type==='pendulo'&&now<F.pendWatch){F.pendWatch=0;F.pends++;F.opp.openT=now+1600;tip('PÊNDULO PERFEITO! Contra-ataque',1300);pop(anc.x,anc.y+anc.sw*.9,'PÊNDULO!','#3ddc84',34)}
+ if(type==='pendulo'&&now<F.pendWatch){F.pendWatch=0;F.pends++;F.opp.openT=now+1600;tip('PÊNDULO PERFEITO! Contra-ataque',1300);pop(VX,HOR+FOC*.4,'PÊNDULO!','#3ddc84',34)}
 }
 function endFight(why){
  F.phase='fim';bell(3);
@@ -591,7 +608,7 @@ function nextCombo(delay){const L=COMBOS[cfg.level],c=L[Math.random()*L.length|0
 function renderSeq(){$('#seq').innerHTML=P.seq.map((t,i)=>`<span class="${i<P.idx?'done':i===P.idx?'cur':''}">${isDef(t)?label(t).toUpperCase():tnum(t)+' · '+label(t)}</span>`).join('')}
 function stat(t){return P.stats[t]||(P.stats[t]={n:0,ok:0,on:0,v:0,rt:0})}
 function padPos(t){const ls=hands().lead==='L'?-1:1,g=trnGeom(),sw=g.r/.32;
- const o={jab:[ls*.45,0],direto:[-ls*.05,0],cruzadoF:[-ls*.15,.05],cruzadoT:[ls*.15,.05],ganchoF:[ls*.25,.5],ganchoT:[-ls*.25,.5]}[t];
+ const o={jab:[ls*.18,-.1],direto:[-ls*.06,-.1],cruzadoF:[-ls*.16,-.05],cruzadoT:[ls*.16,-.05],ganchoF:[ls*.12,.28],ganchoT:[-ls*.12,.28]}[t];
  return{x:g.x+o[0]*sw,y:g.y+(.5+o[1])*sw,r:Math.max(30,sw*.38)}}
 function nextStep(){P.idx++;P.t0=now;P.dside=Math.random()<.5?-1:1;
  if(P.idx>=P.seq.length){P.combos++;const b=50*P.seq.length;P.score+=b;tip('COMBINAÇÃO! +'+b,900);nextCombo(1000)}else renderSeq()}
@@ -613,7 +630,7 @@ function defOk(t,pts,msg,partial){
  const st=stat(t),rt=now-P.t0;st.n++;P.tries++;st.rt+=rt;
  if(partial){st.on++}else{st.ok++;P.good++;P.streak++;P.best=Math.max(P.best,P.streak)}
  const total=pts+Math.max(0,Math.round((WIN[cfg.level]-rt)/25));P.score+=total;
- pop(anc.x,anc.y+anc.sw*1.1,'+'+total,partial?'#ffde59':'#3ddc84',34);tip(msg,1000);whoosh();nextStep()}
+ pop(VX,HOR+FOC*.45,'+'+total,partial?'#ffde59':'#3ddc84',34);tip(msg,1000);whoosh();nextStep()}
 function padHead(type){
  if(P.idx>=P.seq.length||now<P.wait)return;const want=P.seq[P.idx];if(!isDef(want))return;
  if(want==='esq'&&type==='esquiva')defOk('esq',120,'ESQUIVA!');
@@ -734,7 +751,7 @@ function drawBoxer(c){
   const tr=h.front||h.face,gx=tr?h.x:a.hx,gy=tr?h.y:a.hy,rot=h.front?0:Math.atan2(gy-a.ey,gx-a.ex)+PI/2,s=h.s*r,gl=h.glow?`rgba(255,40,40,${h.glow})`:null;
   if(h.mitt)drawMitt(gx,gy,s,h.rot||0,h.face,gl);else drawGlove(gx,gy,s,rot,c.glove,-sd,gl)});
  cx.restore()}
-function lookAt(gx,gy){const p=handPos('L')||handPos('R')||{x:anc.x,y:anc.y};return{x:(p.x-gx)/(anc.sw||1)*2,y:(p.y-gy)/(anc.sw||1)*2}}
+function lookAt(gx,gy){const p=handPos('L')||handPos('R')||{x:VX,y:HOR};return{x:(p.x-gx)/(FOC*.4)*2,y:(p.y-gy)/(FOC*.4)*2}}
 function drawOpp(){
  const o=F.opp,g=oppGeom(),r=g.r,hk=Math.max(0,1-(now-o.hitT)/320);
  if(!o.hand)return;
@@ -770,7 +787,7 @@ function drawPadInfo(t){
 }
 function arrowHead(x,y,ang,s){cx.beginPath();cx.moveTo(x,y);cx.lineTo(x-Math.cos(ang-.5)*s,y-Math.sin(ang-.5)*s);cx.moveTo(x,y);cx.lineTo(x-Math.cos(ang+.5)*s,y-Math.sin(ang+.5)*s);cx.stroke()}
 function drawDefCue(kind,a){
- const x=anc.x,y=anc.y,s=anc.sw,pulse=.75+.25*Math.sin(now/90);
+ const x=VX,y=HOR,s=FOC*.42,pulse=.75+.25*Math.sin(now/90);
  cx.save();cx.globalAlpha=a*pulse;cx.strokeStyle='#fff';cx.lineWidth=Math.max(4,s*.035);cx.lineCap='round';cx.shadowColor='#e3262f';cx.shadowBlur=14;
  if(kind==='pend'){cx.setLineDash([12,10]);cx.beginPath();cx.moveTo(x-s*.75,y);cx.quadraticCurveTo(x,y+s*1.5,x+s*.75,y);cx.stroke();cx.setLineDash([]);arrowHead(x+s*.75,y,-1.05,s*.16);arrowHead(x-s*.75,y,PI+1.05,s*.16)}
  else{for(const d of[-1,1]){cx.beginPath();cx.arc(x+d*s*.55,y,s*.32,d<0?PI*.75:-PI*.25,d<0?PI*1.25:PI*.25);cx.stroke();arrowHead(x+d*s*.82,y+(d<0?-1:1)*0,d<0?PI:0,s*.14)}}
@@ -780,11 +797,12 @@ function drawDefCue(kind,a){
 function drawPlayer(){
  if(cfg.src!=='teclado'&&pose){
   for(const hd of['L','R']){const p=handPos(hd);if(!p)continue;const f=HF[hd],go=det[hd].state==='go';
-   const s=Math.max(14,anc.sw*.2)*f.size*(go?1.06:1),rot=Math.atan2(p.y-f.ey,p.x-f.ex)+PI/2;
+   const s=f.size*(go?1.05:1),rot=Math.atan2(p.y-f.ey,p.x-f.ex)+PI/2;
+   limb(f.ex,f.ey,p.x,p.y,s*.95,'#c98d63','#6e4128','#e9b38c');
    f.trail.push({x:p.x,y:p.y});if(f.trail.length>6)f.trail.shift();
-   const sp=Math.hypot(f.x.dv,f.y.dv)/anc.sw;
+   const sp=Math.hypot(f.x.dv,f.y.dv)/(FOC*.4);
    if(sp>3)f.trail.forEach((q,i)=>{cx.globalAlpha=.06*i*Math.min(1,(sp-3)/4);cx.fillStyle='#ff6a6f';cx.beginPath();cx.arc(q.x,q.y,s*.9,0,7);cx.fill()});
-   cx.globalAlpha=1;drawGlove(p.x,p.y,s,rot,'#e3262f',p.x<anc.x?1:-1,go?'rgba(255,255,255,.9)':null)}
+   cx.globalAlpha=1;drawGlove(p.x,p.y,s,rot,'#e3262f',p.x<VX?1:-1,go?'rgba(255,255,255,.9)':null)}
  }
  if(cfg.src==='teclado'){cx.strokeStyle='#fff';cx.lineWidth=2;cx.beginPath();cx.arc(mouse.x,mouse.y,14,0,7);cx.moveTo(mouse.x-22,mouse.y);cx.lineTo(mouse.x+22,mouse.y);cx.moveTo(mouse.x,mouse.y-22);cx.lineTo(mouse.x,mouse.y+22);cx.stroke();
   if(lastPunch&&now-lastPunch.t<180)drawGlove(lastPunch.px.x,lastPunch.px.y,40,0,'#e3262f',1)}
@@ -846,7 +864,7 @@ function fsLabel(){$('#fs').textContent=document.fullscreenElement?'JANELA':'TEL
 document.addEventListener('fullscreenchange',fsLabel);
 $('#fs').addEventListener('click',()=>{if(document.fullscreenElement){document.exitFullscreen().catch(()=>{})}else goFull()});
 async function start(){
- goFull();readUI();audio();if(ac&&ac.state==='suspended')ac.resume();$('#err').textContent='';
+ goFull();readUI();setView();audio();if(ac&&ac.state==='suspended')ac.resume();$('#err').textContent='';
  try{
   stopSources();
   if(cfg.src==='camera'){status('Pedindo acesso à câmera…');await startCamera()}
@@ -858,7 +876,7 @@ async function start(){
  if(cfg.src==='teclado'){anc.x=W/2;anc.y=H*.38;anc.sw=Math.min(W,H)*.3;anc.ok=true;base={x:anc.x,y:anc.y,sw:anc.sw,sw0:anc.sw,msx0:anc.x};begin()}
  else{app='calib';calibT=0;base=null;anc.ok=false;$('#calib').classList.add('on');$('#esc').classList.add('on')}
 }
-function begin(){$('#calib').classList.remove('on');app='play';setPlayUI(true);setView();hudB=$('#hud').offsetHeight+10;WD.P={x:0,z:-1.1};WD.yaw=0;if(cfg.mode==='luta')startFight();else startPads();hud()}
+function begin(){$('#calib').classList.remove('on');app='play';setPlayUI(true);setView();hudB=$('#hud').offsetHeight+10;WD.P={x:0,z:-1.1};WD.yaw=0;WD.ho={x:0,y:0};if(cfg.mode==='luta')startFight();else startPads();hud()}
 function showResult(t,s,body){if(app==='menu')return;app='fim';setPlayUI(false);$('#rTitle').textContent=t;$('#rSub').textContent=s;$('#rBody').innerHTML=body;show('result')}
 function toMenu(){app='menu';if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});setPlayUI(false);$('#calib').classList.remove('on');stopSources();try{speechSynthesis.cancel()}catch(e){}show('menu')}
 $('#go').addEventListener('click',start);
@@ -871,7 +889,10 @@ function loop(t){
  if(cfg.src==='camera'&&app!=='menu'&&!useRVFC)runDetect(t);
  if(cfg.src==='teclado'&&app==='play')kbUpdate(dt);
  if(app==='calib'){
-  if(pose&&def.guard){calibT+=dt;if(calibT>1){base={x:anc.x,y:anc.y,sw:anc.sw,sw0:anc.sw,msx0:anc.msx};begin()}}else calibT=Math.max(0,calibT-dt*2);
+  const dc=distCheck();
+  if(dc){$('#dmark').style.left=(dc.pct*100)+'%'}
+  $('#calibT').textContent=!dc?'Procurando você…':!dc.ok?dc.msg:def.guard?'Segure a guarda…':dc.msg+'! Agora faça a guarda: luvas no rosto';
+  if(dc&&dc.ok&&def.guard){calibT+=dt;if(calibT>1){base={x:anc.x,y:anc.y,sw:anc.sw,sw0:anc.sw,msx0:anc.msx};begin()}}else calibT=Math.max(0,calibT-dt*2);
   $('#calibB').style.width=Math.min(100,calibT*100)+'%';
  }
  if(app==='play'){if(cfg.mode==='luta')updateFight(dt);else updatePads(dt);hud();
