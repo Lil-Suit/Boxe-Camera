@@ -276,9 +276,9 @@ const anc={x:0,y:0,sw:200,ok:false};
 let def={guard:false,dodge:null},base=null;
 const SLIP=.33,DUCK=.36;
 let HM;const resetHM=()=>{HM={hx:0,hy:0,down:false,downT:0,entryX:0,preX:0,slip:0,lastEsq:-1e9,lastDuck:-1e9,lastPend:-1e9}};resetHM();
-function headUpdate(h,t){
+function headUpdate(h,t,msx,sw){
  if(!base)return;
- const hx=(h.x-base.x)/base.sw,hy=(h.y-base.y)/base.sw;HM.hx=hx;HM.hy=hy;
+ const hx=msx!==undefined?(h.x-msx)/sw-(base.rel||0):(h.x-base.x)/base.sw,hy=(h.y-base.y)/base.sw;HM.hx=hx;HM.hy=hy;
  if(!HM.down){
   if(hy<.15)HM.preX=hx;
   if(!HM.slip&&Math.abs(hx)>SLIP&&hy<DUCK*.8){HM.slip=Math.sign(hx);HM.lastEsq=t;headEvent('esquiva',HM.slip)}
@@ -334,7 +334,7 @@ function onPose(p){
   const sh={x:S.x-HREF.x,y:S.y-HREF.y,z:.02},el={x:E.x-HREF.x,y:E.y-HREF.y+.015,z:Math.max(.12,.26+.3*fwd-.2)};
   f.sh=sm(f.sh,sh,.3);f.el=sm(f.el,el,.4);
   f.ex=VX+FOC*f.el.x/f.el.z;f.ey=HOR-FOC*f.el.y/f.el.z;f.eZ=f.el.z}
- headUpdate(h,p.t);
+ headUpdate(h,p.t,(l.x+r.x)/2,sw);
  if(app==='play'&&cfg.mode==='luta')bodyMove(p,sw,l,r);
  if(app==='play'&&cfg.src==='camera'&&now-lastNear>5000){const dc=distCheck();if(dc&&!dc.ok&&dc.pct<.3){lastNear=now;tip('Muito perto da câmera: dê um passo para trás',1500)}}
  detect(p);
@@ -359,7 +359,7 @@ function detect(p){
    if(d.v>d.peak)d.peak=d.v;
    if(ext>=d.maxExt){d.maxExt=ext;d.best=b}
    if(er>=d.maxEr){d.maxEr=er;d.erBest=b}
-   if(d.v<d.peak*.45||p.t-d.t0>450){d.state='idle';d.cool=p.t+170;RB.quiet=p.t+300;classify(h,d,p)}
+   if(d.v<d.peak*.45||p.t-d.t0>450){d.state='idle';d.cool=p.t+170;d.endT=p.t;RB.quiet=p.t+300;classify(h,d,p)}
   }
  }
 }
@@ -456,9 +456,9 @@ function bodyMove(p,sw,l,r){
  const w=p.w;let x,z;
  if(cfg.src==='kinect'){x=(w.ls.x+w.rs.x)/2;z=(w.ls.z+w.rs.z)/2}
  else{if(!base||!base.sw0)return;x=((l.x+r.x)/2-base.msx0)/sw*.38;z=2*(1-base.sw0/sw)} // z>0 = mais perto da câmera
- if(det.L.state==='go'||det.R.state==='go'||p.t<RB.quiet||def.dodge||HM.down||Math.abs(w.ls.z-w.rs.z)>.15)return; // girando o tronco ou golpeando não é passo
+ if(det.L.state==='go'||det.R.state==='go'||p.t<RB.quiet||def.dodge||HM.down||Math.abs(w.ls.z-w.rs.z)>.25)return; // girando o tronco ou golpeando não é passo
  if(!RB.ok){RB.x=RB.px=x;RB.z=RB.pz=z;RB.ok=true;return}
- const a=cfg.src==='kinect'?.3:.07;RB.x+=(x-RB.x)*a;RB.z+=(z-RB.z)*a;
+ const a=cfg.src==='kinect'?.35:.13;RB.x+=(x-RB.x)*a;RB.z+=(z-RB.z)*a;
 }
 function movePlayer(dx,dz){const s=Math.sin(WD.yaw),c=Math.cos(WD.yaw);WD.P.x+=dx*c+dz*s;WD.P.z+=-dx*s+dz*c;
  const lim=RING-FR,ox=WD.P.x,oz=WD.P.z;WD.P.x=clamp(WD.P.x,-lim,lim);WD.P.z=clamp(WD.P.z,-lim,lim);
@@ -466,7 +466,7 @@ function movePlayer(dx,dz){const s=Math.sin(WD.yaw),c=Math.cos(WD.yaw);WD.P.x+=d
 function applyMove(dt){
  let dx,dz;
  if(cfg.src==='teclado'){dx=(keys.l?1:keys.j?-1:0)*1.1*dt;dz=(keys.i?1:keys.k?-1:0)*1.1*dt}
- else{if(!RB.ok)return;dx=(RB.x-RB.px)*1.3;dz=(RB.z-RB.pz)*1.3;RB.px=RB.x;RB.pz=RB.z;if(Math.hypot(dx,dz)<.001)return}
+ else{if(!RB.ok)return;dx=(RB.x-RB.px)*1.8;dz=(RB.z-RB.pz)*2.2;RB.px=RB.x;RB.pz=RB.z;if(Math.hypot(dx,dz)<.001)return}
  movePlayer(dx,dz);
 }
 function drawMinimap(){
@@ -560,7 +560,8 @@ function updateFight(dt){
  if(now>o.planT&&o.state==='idle'){const onR=now-WD.onRopes<900,r=Math.random();
   o.plan=onR&&r<.75?'pressiona':r<.4?'pressiona':r<.75?'circula':'espera';o.circ=Math.random()<.5?-1:1;o.planT=now+900+Math.random()*1600}
  let dd={pressiona:.95,circula:1.2,espera:1.6,recua:2.1}[o.plan];if(o.state!=='idle')dd=Math.min(dd,1.05);
- const ang=Math.atan2(dx,dz)+(o.plan==='circula'?o.circ*dt*.5:0),tx=WD.P.x+Math.sin(ang)*dd,tz=WD.P.z+Math.cos(ang)*dd;
+ const rd=o.plan==='recua'?dd:o.plan==='pressiona'||o.state!=='idle'?Math.min(dist,dd):clamp(dist,.8,dd+.5);
+ const ang=Math.atan2(dx,dz)+(o.plan==='circula'?o.circ*dt*.5:0),tx=WD.P.x+Math.sin(ang)*rd,tz=WD.P.z+Math.cos(ang)*rd;
  const mx=tx-o.wx,mz=tz-o.wz,md=Math.hypot(mx,mz),spd=[1,1.25,1.5][cfg.level]*(o.plan==='recua'?1.15:1);
  if(md>.01){const st=Math.min(md,spd*dt);o.wx+=mx/md*st;o.wz+=mz/md*st}
  const lim=RING-FR;o.wx=clamp(o.wx,-lim,lim);o.wz=clamp(o.wz,-lim,lim);
@@ -942,6 +943,7 @@ function buildCrowd(){
 }
 function makeGlove(c,thumbSide){
  const g=new T.Group(),m=mat(c,.3,.05),dk=mat(new T.Color(c).multiplyScalar(.45).getHex(),.4),wh=mat(0xf4f4f4,.5);
+ const wrap=new T.Mesh(new T.CylinderGeometry(.04,.043,.07,16),wh),wj=new T.Mesh(new T.SphereGeometry(.041,14,10),wh);wrap.position.y=-.125;wj.position.y=-.16;g.add(wrap,wj);wrap.castShadow=wj.castShadow=true;
  const fist=new T.Mesh(new T.SphereGeometry(.07,22,16),m);fist.scale.set(1,1.12,1.08);fist.position.y=.03;
  const thumb=new T.Mesh(new T.SphereGeometry(.032,14,10),m);thumb.scale.set(1,1.5,1);thumb.position.set(thumbSide*.06,0,.03);
  const cuff=new T.Mesh(new T.CylinderGeometry(.052,.048,.09,18),dk);cuff.position.y=-.06;
@@ -1003,7 +1005,7 @@ function poseBoxer(g,ps){
   P.sho[i].position.copy(S);seg(P.ua[i],S,k.E);P.elb[i].position.copy(k.E);seg(P.fa[i],k.E,k.H);
   const hm=P.hand[i];hm.position.copy(k.H);
   if(g.userData.st.mitts){hm.rotation.set(h.rotX||0,h.rotY||0,0);hm.scale.setScalar(h.s||1)}
-  else{const d=k.H.clone().sub(k.E).normalize();hm.quaternion.setFromUnitVectors(G.UP,d);hm.scale.setScalar(1)}
+  else{const d=k.H.clone().sub(k.E).normalize().lerp(v3(0,.35,1).normalize(),.35).normalize();hm.quaternion.setFromUnitVectors(G.UP,d);hm.scale.setScalar(1)}
   hm.userData.m.emissive.setRGB(h.glow||0,0,0)}
 }
 function placeBoxer(g,wx,wz,face,ko,lunge){
@@ -1047,7 +1049,8 @@ function render3D(dt){
   else{const q=handRel3(hd),f=HF[hd];if(!q||!f.sh){parts.forEach(m=>m.visible=false);continue}X=q.x;Y=q.y;Z=q.z;
    Sx=f.sh.x;Sy=f.sh.y;Sz=f.sh.z;if(f.el)Em=v3(f.el.x,f.el.y,-f.el.z);glow=det[hd].state==='go'?.35:0}
   // na guarda, a luva assenta dos lados do rosto, na altura da testa (como a guarda de boxe)
-  const ext=clamp((Z-.26)/.46,0,1),inG=cfg.src==='teclado'?(Z<.28?1:0):(def.guard?1:.4)*(1-clamp((ext-.05)/.25,0,1));
+  if(cfg.src!=='teclado'){const D=det[hd],lh=D.hist[D.hist.length-1],go=D.state==='go'&&now-(D.endT||0)>250&&(!lh||!D.start||lh.er>=D.start.er-.03);ar.pa=lerp(ar.pa||0,go?1:0,1-Math.exp(-dt*(go?22:9)));if(ar.pa>.02){const zt=.26+.5*ar.pa;if(Z<zt){const k=(zt-Z)/Math.max(.01,zt-.26)*ar.pa;X=lerp(X,X*.55,k);Y=lerp(Y,Math.max(Y,-.06),k);Z=zt}}}
+  const ext=clamp((Z-.26)/.46,0,1),inG=cfg.src==='teclado'?(Z<.28?1:0):(def.guard?1:.4)*(1-clamp((ext-.05)/.25,0,1))*(1-clamp((ar.pa||0)*4,0,1));
   X=lerp(X,sd*.1,.55*inG);Y=lerp(Y,.025,.55*inG);Z=lerp(Z,.25,.55*inG);
   // braço e cotovelo só aparecem quando você solta o golpe
   ar.k=lerp(ar.k||0,clamp((ext-.12)/.25,0,1),1-Math.exp(-dt*16));
@@ -1058,8 +1061,8 @@ function render3D(dt){
   const E=S.clone().add(dir.clone().multiplyScalar(a)).add(pole.multiplyScalar(h));
   parts.forEach(m=>m.visible=true);ar.sho.visible=false;const kv=ar.k>.03;ar.ua.visible=ar.elb.visible=fa.visible=kv;
   seg(ar.ua,S,E);ar.ua.scale.x=ar.ua.scale.z=.78*ar.k;ar.elb.position.copy(E);ar.elb.scale.setScalar(.82*ar.k);
-  seg(fa,E,B.clone().lerp(E,.1));fa.scale.x=fa.scale.z=.8*ar.k;
-  gl.position.copy(B);gl.scale.setScalar(.66);gl.quaternion.setFromUnitVectors(G.UP,B.clone().sub(E).normalize());gl.userData.m.emissive.setRGB(glow,0,0)}
+  seg(fa,E,B.clone().lerp(E,.2));fa.scale.x=fa.scale.z=.8*ar.k;
+  gl.position.copy(B);gl.scale.setScalar(.66);gl.quaternion.setFromUnitVectors(G.UP,B.clone().sub(E).normalize().lerp(v3(0,.2,-1).normalize(),.3*ext).normalize());gl.userData.m.emissive.setRGB(glow,0,0)}
  G.ren.render(G.sc,cam);
 }
 /* treinador dos aparadores */
@@ -1122,11 +1125,11 @@ function loop(t){
   const dc=distCheck();
   if(dc){$('#dmark').style.left=(dc.pct*100)+'%'}
   $('#calibT').textContent=!dc?'Procurando você…':!dc.ok?dc.msg:def.guard?'Segure a guarda…':dc.msg+'! Agora faça a guarda: luvas no rosto';
-  if(dc&&dc.ok&&def.guard){calibT+=dt;if(calibT>1){base={x:anc.x,y:anc.y,sw:anc.sw,sw0:anc.sw,msx0:anc.msx};begin()}}else calibT=Math.max(0,calibT-dt*2);
+  if(dc&&dc.ok&&def.guard){calibT+=dt;if(calibT>1){base={x:anc.x,y:anc.y,sw:anc.sw,sw0:anc.sw,msx0:anc.msx,rel:(anc.x-anc.msx)/anc.sw};begin()}}else calibT=Math.max(0,calibT-dt*2);
   $('#calibB').style.width=Math.min(100,calibT*100)+'%';
  }
  if(app==='play'){if(cfg.mode==='luta')updateFight(dt);else updatePads(dt);hud();
-  if(base&&anc.ok&&cfg.src!=='teclado'&&!def.dodge&&!HM.down){base.x+=(anc.x-base.x)*.01;base.y+=(anc.y-base.y)*.003;base.sw+=(anc.sw-base.sw)*.02}}
+  if(base&&anc.ok&&cfg.src!=='teclado'&&!def.dodge&&!HM.down){base.x+=(anc.x-base.x)*.01;base.rel+=((anc.x-anc.msx)/anc.sw-base.rel)*.004;base.y+=(anc.y-base.y)*.003;base.sw+=(anc.sw-base.sw)*.02}}
  if(app!=='menu')draw(dt);
  requestAnimationFrame(loop)
 }
