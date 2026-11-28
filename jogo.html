@@ -263,9 +263,13 @@ const alpha=(c,dt)=>1/(1+1/(2*PI*c*dt));
 const OE=()=>({v:null,dv:0,t:0});
 function oe(f,x,t,sw){if(f.v===null){f.v=x;f.dv=0;f.t=t;return}const dt=Math.max(.004,(t-f.t)/1000);f.t=t;
  f.dv+=alpha(4,dt)*((x-f.v)/dt-f.dv);f.v+=alpha(1.4+3.2*Math.abs(f.dv)/sw,dt)*(x-f.v)}
-const mkHF=()=>({x:OE(),y:OE(),t:0,ex:0,ey:0,depth:0,size:40,trail:[]});
+const mkHF=()=>({x:OE(),y:OE(),X:OE(),Y:OE(),Z3:OE(),bad:0,t:0,ex:0,ey:0,depth:0,size:40,trail:[]});
 let HF={L:mkHF(),R:mkHF()};
-function handPos(h){const f=HF[h];if(f.x.v===null||now-f.t>400)return null;const lead=clamp((now-f.t)/1000+.03,0,.09);return{x:f.x.v+f.x.dv*lead,y:f.y.v+f.y.dv*lead}}
+// filtro em metros: firme com a mão parada, solto com a mão rápida
+function oe3(f,x,t){if(f.v===null){f.v=x;f.dv=0;f.t=t;return}const dt=Math.max(.004,(t-f.t)/1000);f.t=t;f.dv+=alpha(4,dt)*((x-f.v)/dt-f.dv);f.v+=alpha(.9+3*Math.abs(f.dv),dt)*(x-f.v)}
+function handRel3(h){const f=HF[h];if(!f.X||f.X.v===null||now-f.t>400)return null;const sp=Math.hypot(f.X.dv,f.Y.dv,f.Z3.dv),lead=sp>1.5?Math.min(.05,(now-f.t)/1000+.02):0;
+ return{x:clamp(f.X.v+f.X.dv*lead,-.45,.45),y:clamp(f.Y.v+f.Y.dv*lead,-.5,.18),z:clamp(f.Z3.v+f.Z3.dv*lead,.2,.8)}}
+function handPos(h){const q=handRel3(h);return q?{x:VX+FOC*q.x/q.z,y:HOR-FOC*q.y/q.z}:null}
 
 /* ---------- âncora do corpo, guarda e movimentos de cabeça ---------- */
 const anc={x:0,y:0,sw:200,ok:false};
@@ -295,7 +299,7 @@ function headEvent(type,dir){
 }
 const ZG=()=>cfg.src==='kinect'?1:1.45;
 function fp(w,k){const q=w[k],hd=w.head,Z=Math.max(.15,(q.z-hd.z)*ZG()+.14);return{x:VX+FOC*(q.x-hd.x)/Z,y:HOR-FOC*(q.y-hd.y+.015)/Z,Z}}
-let lastNear=0;
+let lastNear=0,HREF=null;
 function distCheck(){
  if(!pose)return null;
  if(cfg.src==='kinect'){const z=-(pose.w.ls.z+pose.w.rs.z)/2;return{pct:clamp((z-1)/2.4,0,1),ok:z>1.6&&z<2.8,msg:z<1.6?'Afaste-se um pouco do sensor':z>2.8?'Chegue um pouco mais perto':'Distância boa: '+z.toFixed(1)+' m'}}
@@ -313,14 +317,23 @@ function onPose(p){
  anc.msx=(l.x+r.x)/2;
  const lk=vmap(s.lk),rk=vmap(s.rk);
  def.guard=d2(lk,h)<sw*.85&&d2(rk,h)<sw*.85;
- // luvas em primeira pessoa: a posição 3D do punho em relação à sua cabeça vira a posição na tela
+ // luvas em primeira pessoa: posição do punho em relação aos seus olhos, em metros.
+ // A profundidade vem de quanto o braço esticou (a câmera erra a distância quando o soco vem na direção dela).
  const w=p.w;if(!w.lk){const e=(a,b)=>({x:a.x+(a.x-b.x)*.35,y:a.y+(a.y-b.y)*.35,z:a.z+(a.z-b.z)*.35});w.lk=e(w.lw,w.le);w.rk=e(w.rw,w.re)}
- p.fpL=fp(w,'lk');p.fpR=fp(w,'rk');
- for(const hd of['L','R']){const q=hd==='L'?p.fpL:p.fpR,el=fp(w,hd==='L'?'le':'re'),f=HF[hd];
-  oe(f.x,q.x,p.t,FOC*.4);oe(f.y,q.y,p.t,FOC*.4);f.t=p.t;f.ex=el.x;f.ey=el.y;
-  f.size=lerp(f.size,clamp(FOC*.05/q.Z,12,W*.2),.45);f.Z=lerp(f.Z||q.Z,q.Z,.45);f.eZ=el.Z;
-  const cl=(k,o,mn)=>{const a=w[k],c=w.head;return{x:a.x-c.x,y:a.y-c.y+.015,z:Math.max(mn,(a.z-c.z)*ZG()+o)}},sm=(a,b,t)=>a?{x:lerp(a.x,b.x,t),y:lerp(a.y,b.y,t),z:lerp(a.z,b.z,t)}:b;
-  f.sh=sm(f.sh,cl(hd==='L'?'ls':'rs',.2,.2),.3);f.el=sm(f.el,cl(hd==='L'?'le':'re',.14,.12),.45)}
+ HREF=HREF?{x:lerp(HREF.x,w.head.x,.35),y:lerp(HREF.y,w.head.y,.35),z:lerp(HREF.z,w.head.z,.35)}:{...w.head};
+ const sm=(a,b,t)=>a?{x:lerp(a.x,b.x,t),y:lerp(a.y,b.y,t),z:lerp(a.z,b.z,t)}:b;
+ for(const hd of['L','R']){const f=HF[hd],k=hd==='L'?'lk':'rk',q=w[k],S=w[hd==='L'?'ls':'rs'],E=w[hd==='L'?'le':'re'],Wr=w[hd==='L'?'lw':'rw'];
+  const er=d3(S,Wr)/Math.max(.05,d3(S,E)+d3(E,Wr)),dz=q.z-HREF.z;
+  const fwd=Math.max(clamp((er-.55)/.4,0,1),cfg.src==='kinect'?clamp((dz-.15)/.45,0,1):clamp((dz*1.45-.1)/.6,0,1)*.8);
+  const rx=clamp((q.x-HREF.x)*(1-.35*fwd),-.45,.45),ry=clamp(q.y-HREF.y+.015,-.5,.18),rz=.26+.46*fwd;
+  // ignora saltos impossíveis (a câmera às vezes troca ou perde a mão por um instante)
+  if(f.X.v!==null&&Math.hypot(rx-f.X.v,ry-f.Y.v,rz-f.Z3.v)>.4&&f.bad<3){f.bad++}
+  else{f.bad=0;oe3(f.X,rx,p.t);oe3(f.Y,ry,p.t);oe3(f.Z3,rz,p.t);f.t=p.t}
+  const Z=Math.max(.2,f.Z3.v),pr={x:VX+FOC*f.X.v/Z,y:HOR-FOC*f.Y.v/Z,Z};p[hd==='L'?'fpL':'fpR']=pr;
+  f.Z=Z;f.size=clamp(FOC*.05/Z,12,W*.2);
+  const sh={x:S.x-HREF.x,y:S.y-HREF.y,z:.02},el={x:E.x-HREF.x,y:E.y-HREF.y+.015,z:Math.max(.12,.26+.3*fwd-.2)};
+  f.sh=sm(f.sh,sh,.3);f.el=sm(f.el,el,.4);
+  f.ex=VX+FOC*f.el.x/f.el.z;f.ey=HOR-FOC*f.el.y/f.el.z;f.eZ=f.el.z}
  headUpdate(h,p.t);
  if(app==='play'&&cfg.mode==='luta')bodyMove(p,sw,l,r);
  if(app==='play'&&cfg.src==='camera'&&now-lastNear>5000){const dc=distCheck();if(dc&&!dc.ok&&dc.pct<.3){lastNear=now;tip('Muito perto da câmera: dê um passo para trás',1500)}}
@@ -869,7 +882,7 @@ async function initGL(){
  try{T=await import('./lib/three.module.js')}catch(e){try{T=await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js')}catch(e2){return false}}
  try{
   const ren=new T.WebGLRenderer({canvas:$('#gl'),antialias:true,powerPreference:'high-performance'});
-  ren.setPixelRatio(Math.min(1.5,devicePixelRatio||1));ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;
+  ren.setPixelRatio(Math.min(1.25,devicePixelRatio||1));ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFShadowMap;
   ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=1.05;
   const sc=new T.Scene();sc.background=new T.Color(0x05070e);sc.fog=new T.Fog(0x05070e,10,26);
   const camera=new T.PerspectiveCamera(50,1,.04,60);sc.add(camera);
@@ -888,7 +901,7 @@ function resizeGL(){if(!G)return;G.ren.setSize(W,H,false);const fh=2*(H-HOR);G.c
 function texCanvas(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t}
 function buildLights(){
  const {sc}=G;sc.add(new T.HemisphereLight(0x9fb4ff,0x1a1410,.9));
- const key=new T.DirectionalLight(0xffffff,2.6);key.position.set(1.5,9,2);key.castShadow=true;key.shadow.mapSize.set(1024,1024);
+ const key=new T.DirectionalLight(0xffffff,2.6);key.position.set(1.5,9,2);key.castShadow=true;key.shadow.mapSize.set(1024,1024);G.key=key;
  const s=key.shadow.camera;s.left=-4.5;s.right=4.5;s.top=4.5;s.bottom=-4.5;s.near=1;s.far=20;key.shadow.bias=-.0006;sc.add(key,key.target);
  for(const[c,x,z]of[[0xff3344,-4,-4],[0x3366ff,4,4]]){const l=new T.PointLight(c,30,14,2);l.position.set(x,3.2,-z);sc.add(l)}
  // estrutura de luz em cima do ringue
@@ -1010,6 +1023,8 @@ function oppHands3D(dist){
  }
  return{T:T0,lunge}}
 function render3D(dt){
+ // se o celular estiver travando, deixa a imagem mais leve
+ G.ft=lerp(G.ft||.016,dt,.03);if(!G.low&&G.ft>.042&&now-(G.t0||(G.t0=now))>2500){G.low=true;G.ren.setPixelRatio(.85);G.key.castShadow=false;resizeGL()}
  const s=Math.sin(WD.yaw),c=Math.cos(WD.yaw),ex=WD.P.x+c*WD.ho.x,ez=WD.P.z-s*WD.ho.x,ey=EYE+WD.ho.y;
  const sh=shake*.0015,cam=G.camera;
  cam.position.set(ex+(Math.random()-.5)*sh,ey+(Math.random()-.5)*sh,-ez);cam.lookAt(ex+s,ey,-(ez+c));
@@ -1028,18 +1043,18 @@ function render3D(dt){
  // seu corpo em primeira pessoa: ombro, braço, cotovelo, antebraço e luva (presos na câmera)
  for(let i=0;i<2;i++){const hd=i?'R':'L',sd=i?1:-1,gl=G.pg[i],fa=G.fa[i],ar=G.arm[i],parts=[gl,fa,ar.sho,ar.ua,ar.elb];let X,Y,Z,Sx,Sy,Sz,Em=null,glow=0;
   if(cfg.src==='teclado'){const lp=lastPunch&&now-lastPunch.t<200&&(lastPunch.hand===hd);
-   if(lp){Z=.75;X=(lastPunch.px.x-VX)*Z/FOC;Y=(HOR-lastPunch.px.y)*Z/FOC}else{Z=.27;X=sd*.095;Y=.005}Sx=sd*.21;Sy=-.32;Sz=.2}
-  else{const p=handPos(hd),f=HF[hd];if(!p||!f.sh){parts.forEach(m=>m.visible=false);continue}Z=f.Z||.5;X=(p.x-VX)*Z/FOC;Y=(HOR-p.y)*Z/FOC;
+   if(lp){Z=.75;X=(lastPunch.px.x-VX)*Z/FOC;Y=(HOR-lastPunch.px.y)*Z/FOC}else{Z=.27;X=sd*.095;Y=.005}Sx=sd*.2;Sy=-.28;Sz=.02}
+  else{const q=handRel3(hd),f=HF[hd];if(!q||!f.sh){parts.forEach(m=>m.visible=false);continue}X=q.x;Y=q.y;Z=q.z;
    Sx=f.sh.x;Sy=f.sh.y;Sz=f.sh.z;if(f.el)Em=v3(f.el.x,f.el.y,-f.el.z);glow=det[hd].state==='go'?.35:0}
   const S=v3(Sx,Sy,-Sz),B=v3(X,Y,-Z);
   // cotovelo por cinemática inversa: tamanho fixo dos ossos, dobrando para onde o seu cotovelo de verdade está
-  const d=B.clone().sub(S);let n=d.length()||1e-3;let l=.27;if(n>2*l*.995)l=n/2/.995;const dir=d.multiplyScalar(1/n),a=n/2,h=Math.sqrt(Math.max(0,l*l-a*a));
+  const d=B.clone().sub(S);let n=d.length()||1e-3;let l=.36;if(n>2*l*.995)l=n/2/.995;const dir=d.multiplyScalar(1/n),a=n/2,h=Math.sqrt(Math.max(0,l*l-a*a));
   let pole=Em?Em.clone().sub(S.clone().add(B).multiplyScalar(.5)):v3(sd*.5,-1,-.1);pole.sub(dir.clone().multiplyScalar(pole.dot(dir)));if(pole.lengthSq()<1e-6)pole.set(sd*.5,-1,-.1).sub(dir.clone().multiplyScalar(dir.y*-1));pole.normalize();
   const E=S.clone().add(dir.clone().multiplyScalar(a)).add(pole.multiplyScalar(h));
-  parts.forEach(m=>m.visible=true);
-  ar.sho.position.copy(S);ar.sho.scale.set(1.1,1,1);seg(ar.ua,S,E);ar.ua.scale.x=ar.ua.scale.z=.9;ar.elb.position.copy(E);
-  seg(fa,E,B.clone().lerp(E,.1));fa.scale.x=fa.scale.z=.85;
-  gl.position.copy(B);gl.scale.setScalar(.75);gl.quaternion.setFromUnitVectors(G.UP,B.clone().sub(E).normalize());gl.userData.m.emissive.setRGB(glow,0,0)}
+  parts.forEach(m=>m.visible=true);ar.sho.visible=false;
+  seg(ar.ua,S,E);ar.ua.scale.x=ar.ua.scale.z=.78;ar.elb.position.copy(E);ar.elb.scale.setScalar(.82);
+  seg(fa,E,B.clone().lerp(E,.1));fa.scale.x=fa.scale.z=.8;
+  gl.position.copy(B);gl.scale.setScalar(.72);gl.quaternion.setFromUnitVectors(G.UP,B.clone().sub(E).normalize());gl.userData.m.emissive.setRGB(glow,0,0)}
  G.ren.render(G.sc,cam);
 }
 /* treinador dos aparadores */
@@ -1081,7 +1096,7 @@ async function start(){
   else if(cfg.src==='kinect'){status('Conectando na ponte do Kinect…');await startKinect()}
  }catch(e){status('');$('#err').textContent=(e&&e.name==='NotAllowedError')?'A câmera foi bloqueada. Toque no cadeado ao lado do endereço, libere a câmera e tente de novo.':(e.message||String(e));return}
  status('');show(null);
- for(const k of['L','R'])Object.assign(det[k],mkHand());HF={L:mkHF(),R:mkHF()};resetHM();KB.hx=KB.hy=0;
+ for(const k of['L','R'])Object.assign(det[k],mkHand());HF={L:mkHF(),R:mkHF()};HREF=null;resetHM();KB.hx=KB.hy=0;
  lastPunch=null;$('#last').textContent='Último golpe: —';P.th=null;P.h3=null;
  if(cfg.src==='teclado'){anc.x=W/2;anc.y=H*.38;anc.sw=Math.min(W,H)*.3;anc.ok=true;base={x:anc.x,y:anc.y,sw:anc.sw,sw0:anc.sw,msx0:anc.x};begin()}
  else{app='calib';calibT=0;base=null;anc.ok=false;$('#calib').classList.add('on');$('#esc').classList.add('on')}
