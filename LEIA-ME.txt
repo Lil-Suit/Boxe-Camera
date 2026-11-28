@@ -1,0 +1,29 @@
+BOXE NA CÂMERA
+==============
+
+JOGAR COM A CÂMERA (PC ou celular)
+- PC: abra o boxe.html no Chrome ou no Edge e permita a câmera.
+- Celular: o navegador só libera a câmera em páginas https. Suba o boxe.html
+  num site grátis (ex.: Netlify Drop, app.netlify.com/drop, arrastando o arquivo)
+  e abra o link no celular. Apoie o celular em pé, a uns 2 metros, com você
+  aparecendo da cintura para cima.
+- Precisa de internet na primeira vez (o detector de movimentos é baixado).
+
+JOGAR COM O KINECT DO XBOX 360 (precisa de um PC com Windows 8, 10 ou 11)
+1. Compre o "adaptador de energia/USB do Kinect" (Kinect Power Supply Adapter).
+   O Kinect 360 não liga direto no USB: o adaptador vai na tomada e no USB do PC.
+2. Instale o "Kinect for Windows SDK 1.8" (site da Microsoft, grátis).
+3. Deixe boxe.html, KinectPonte.cs e compilar_e_rodar.bat na mesma pasta.
+4. Dê dois cliques em compilar_e_rodar.bat. Na primeira vez ele compila a ponte.
+   O Chrome abre em http://localhost:8181/ . No jogo, escolha Sensor = Kinect.
+5. Fique a uns 2 metros, de frente. Faça a guarda (luvas no rosto) para começar.
+Se aparecer "acesso negado" ao abrir a porta, clique com o botão direito no .bat
+e escolha "Executar como administrador".
+
+GOLPES (base destra; para canhoto troque os lados)
+1 Jab (esquerda reta)          2 Direto (direita reta)
+3 Cruzado de esquerda          4 Cruzado de direita   (arco na horizontal)
+5 Gancho de esquerda           6 Gancho de direita    (de baixo para cima)
+
+Se o jogo não estiver pegando os golpes, aumente a "Sensibilidade" no menu.
+Se estiver pegando golpes demais, diminua.
