@@ -1042,19 +1042,24 @@ function render3D(dt){
  }else if(cfg.mode==='pads')poseTrainer(dt);
  // seu corpo em primeira pessoa: ombro, braço, cotovelo, antebraço e luva (presos na câmera)
  for(let i=0;i<2;i++){const hd=i?'R':'L',sd=i?1:-1,gl=G.pg[i],fa=G.fa[i],ar=G.arm[i],parts=[gl,fa,ar.sho,ar.ua,ar.elb];let X,Y,Z,Sx,Sy,Sz,Em=null,glow=0;
-  if(cfg.src==='teclado'){const lp=lastPunch&&now-lastPunch.t<200&&(lastPunch.hand===hd);
-   if(lp){Z=.75;X=(lastPunch.px.x-VX)*Z/FOC;Y=(HOR-lastPunch.px.y)*Z/FOC}else{Z=.27;X=sd*.095;Y=.005}Sx=sd*.2;Sy=-.28;Sz=.02}
+  if(cfg.src==='teclado'){const lp=lastPunch&&now-lastPunch.t<380&&(lastPunch.hand===hd);
+   if(lp){const e=Math.sin(clamp((now-lastPunch.t)/380,0,1)*PI),tz=.75;X=lerp(sd*.095,(lastPunch.px.x-VX)*tz/FOC,e);Y=lerp(.005,(HOR-lastPunch.px.y)*tz/FOC,e);Z=lerp(.27,tz,e)}else{Z=.27;X=sd*.095;Y=.005}Sx=sd*.2;Sy=-.28;Sz=.02}
   else{const q=handRel3(hd),f=HF[hd];if(!q||!f.sh){parts.forEach(m=>m.visible=false);continue}X=q.x;Y=q.y;Z=q.z;
    Sx=f.sh.x;Sy=f.sh.y;Sz=f.sh.z;if(f.el)Em=v3(f.el.x,f.el.y,-f.el.z);glow=det[hd].state==='go'?.35:0}
+  // na guarda, a luva assenta dos lados do rosto, na altura da testa (como a guarda de boxe)
+  const ext=clamp((Z-.26)/.46,0,1),inG=cfg.src==='teclado'?(Z<.28?1:0):(def.guard?1:.4)*(1-clamp((ext-.05)/.25,0,1));
+  X=lerp(X,sd*.1,.55*inG);Y=lerp(Y,.025,.55*inG);Z=lerp(Z,.25,.55*inG);
+  // braço e cotovelo só aparecem quando você solta o golpe
+  ar.k=lerp(ar.k||0,clamp((ext-.12)/.25,0,1),1-Math.exp(-dt*16));
   const S=v3(Sx,Sy,-Sz),B=v3(X,Y,-Z);
   // cotovelo por cinemática inversa: tamanho fixo dos ossos, dobrando para onde o seu cotovelo de verdade está
   const d=B.clone().sub(S);let n=d.length()||1e-3;let l=.36;if(n>2*l*.995)l=n/2/.995;const dir=d.multiplyScalar(1/n),a=n/2,h=Math.sqrt(Math.max(0,l*l-a*a));
   let pole=Em?Em.clone().sub(S.clone().add(B).multiplyScalar(.5)):v3(sd*.5,-1,-.1);pole.sub(dir.clone().multiplyScalar(pole.dot(dir)));if(pole.lengthSq()<1e-6)pole.set(sd*.5,-1,-.1).sub(dir.clone().multiplyScalar(dir.y*-1));pole.normalize();
   const E=S.clone().add(dir.clone().multiplyScalar(a)).add(pole.multiplyScalar(h));
-  parts.forEach(m=>m.visible=true);ar.sho.visible=false;
-  seg(ar.ua,S,E);ar.ua.scale.x=ar.ua.scale.z=.78;ar.elb.position.copy(E);ar.elb.scale.setScalar(.82);
-  seg(fa,E,B.clone().lerp(E,.1));fa.scale.x=fa.scale.z=.8;
-  gl.position.copy(B);gl.scale.setScalar(.72);gl.quaternion.setFromUnitVectors(G.UP,B.clone().sub(E).normalize());gl.userData.m.emissive.setRGB(glow,0,0)}
+  parts.forEach(m=>m.visible=true);ar.sho.visible=false;const kv=ar.k>.03;ar.ua.visible=ar.elb.visible=fa.visible=kv;
+  seg(ar.ua,S,E);ar.ua.scale.x=ar.ua.scale.z=.78*ar.k;ar.elb.position.copy(E);ar.elb.scale.setScalar(.82*ar.k);
+  seg(fa,E,B.clone().lerp(E,.1));fa.scale.x=fa.scale.z=.8*ar.k;
+  gl.position.copy(B);gl.scale.setScalar(.66);gl.quaternion.setFromUnitVectors(G.UP,B.clone().sub(E).normalize());gl.userData.m.emissive.setRGB(glow,0,0)}
  G.ren.render(G.sc,cam);
 }
 /* treinador dos aparadores */
