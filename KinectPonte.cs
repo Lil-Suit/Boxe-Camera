@@ -28,7 +28,11 @@ class KinectPonte
         {"le", JointType.ElbowLeft},    {"re", JointType.ElbowRight},
         {"lw", JointType.WristLeft},    {"rw", JointType.WristRight},
         {"lhd", JointType.HandLeft},    {"rhd", JointType.HandRight},
-        {"lh", JointType.HipLeft},      {"rh", JointType.HipRight}
+        {"lh", JointType.HipLeft},      {"rh", JointType.HipRight},
+        // pernas (Muay Thai): joelhos, tornozelos e pés
+        {"lkn", JointType.KneeLeft},    {"rkn", JointType.KneeRight},
+        {"la", JointType.AnkleLeft},    {"ra", JointType.AnkleRight},
+        {"lf", JointType.FootLeft},     {"rf", JointType.FootRight}
     };
 
     static void Main(string[] args)
