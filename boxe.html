@@ -1379,7 +1379,7 @@ function ik3(S,Hd,l1,l2,sd,pl){const d=Hd.clone().sub(S);let n=d.length();const 
  return{E:S.clone().add(dir.clone().multiplyScalar(a)).add(pole.multiplyScalar(h)),H:S.clone().add(dir.multiplyScalar(n))}}
 // pose: {duck,lean,hx,hz,tilt,hurt,ko,hands:[{x,y,z,glow,rotY,rotX}]} em metros, no espaço local (frente = +z)
 function poseBoxer(g,ps){
- const P=g.userData.P,dy=ps.duck*.16,ln=ps.lean,b=Math.sin(now/260)*.012;
+ const P=g.userData.P,dy=ps.duck*.16+(ps.drop||0)/.9,ln=ps.lean,b=Math.sin(now/260)*.012;
  const U=(x,y,z)=>v3(x+ln,y-dy+b,z),Pv=v3(ln*.35,.93-dy*.9+b*.5,0);
  const mt=g.userData.mt,LgD=g.userData.L||(g.userData.L=[{},{}]);
  for(let i=0;i<2;i++){const sd=i?1:-1,Hp=v3(sd*.1,.9-dy*.9,0),lg=ps.legs&&ps.legs[i];let K,A,fw=null;
@@ -1574,32 +1574,32 @@ function poseMe(dt){
   if(go&&D.start&&lh&&pose){const w=pose.w,inw=Math.sign(w[hd==='L'?'rs':'ls'].x-w[hd==='L'?'ls':'rs'].x)||(hd==='L'?1:-1),lat=(lh.r.x-D.start.r.x)*inw,up=lh.r.y-D.start.r.y,gain=lh.ext-D.start.ext;
    c.kind=up>.06&&up>Math.abs(lat)*.8&&up>gain*.9?'gancho':lat>.06&&lat>gain*.7?'cruzado':'reto'}
   c.pa=lerp(c.pa||0,go?1:0,1-Math.exp(-dt*(go?22:9)));shs[i]=(SHS[c.kind]||.14)*c.pa;
-  const real={ua:f.ua,fa:f.fa};let tgt=c.pa>.02?mixd(real,asgK(c.kind||'reto',sd,real),.7*c.pa):real;
-  if(c.pa>.02){const tp=aimTarget(g,false);if(tp)tgt=aimArm(tgt,v3(sd*.215+lean,1.405-duck*.16,shs[i]),tp,c.pa*(c.kind==='cruzado'?.5:c.kind==='gancho'?.6:.85),0)}
+  const real={ua:f.ua,fa:f.fa};let tgt=real;
+  if(c.pa>.02){const tp=aimTarget(g,false);if(tp)tgt=aimArm(tgt,v3(sd*.215+lean,1.405-duck*.16,shs[i]),tp,c.pa*.35,0)}
   // sem fôlego, os braços ficam pesados e atrasam (como no VR)
-  const sta=isFight()&&F.psta!==undefined?F.psta:100,rate=sta<20?3.5:sta<45?9:40;c.d=c.d?mixd(c.d,tgt,1-Math.exp(-dt*rate)):tgt;return c.d});
- const legs=[0,1].map(i=>myLeg(i,dt,duck,g)),st0=cfg.stance==='destro'?-.1:.1,sy=[0,0];
+  const sta=isFight()&&F.psta!==undefined?F.psta:100,rate=sta<20?14:40;c.d=c.d?mixd(c.d,tgt,1-Math.exp(-dt*rate)):tgt;return c.d});
+ const legs=[0,1].map(i=>myLeg(i,dt,duck,g));let drop=0;if(cfg.src!=='teclado'&&legs[0]&&legs[1]){drop=clamp(Math.min(legs[0].A.y,legs[1].A.y)-.11,-.05,.45);for(const l of legs)l.A.y=Math.max(.1,l.A.y-drop)}else for(const l of legs)if(l)l.A.y=Math.max(.1,l.A.y);
+ G.dropS=lerp(G.dropS||0,drop,1-Math.exp(-dt*12));const st0=cfg.stance==='destro'?-.1:.1,sy=[0,0];
  // o soco sai do quadril: o tronco gira para o lado do braço que soca e o ombro sobe para cobrir o queixo
  let tw=st0;if(cfg.src==='teclado'){for(const[h,i]of[['R',0],['L',1]]){const c=CS[h],sd=i?1:-1;if(c.pa>.01){tw+=-sd*(TWA[c.kind]||.2)*c.pa*(lastPunch&&lastPunch.type==='jab'?.4:1);sy[i]=(c.kind==='gancho'?.012:.035)*c.pa}}}
  else{tw+=TW.v!==null&&TW.base!==null?clamp(TW.v-TW.base,-.7,.7):0;for(const[h,i]of[['R',0],['L',1]]){const c=CS[h];sy[i]=(c.kind==='gancho'?.012:.035)*(c.pa||0)}}
  G.twS=lerp(G.twS||0,tw,1-Math.exp(-dt*14));
- poseBoxer(g,{twist:G.twS,sy,duck,lean,hx:0,hz:-.05*hk,tilt:.3*hk,hurt:hk,ko:0,hands,dirs,arm:ARM,sh:shs,hd:cfg.src==='teclado'?null:[HF.R.hd,HF.L.hd],legs});
+ poseBoxer(g,{twist:G.twS,sy,drop:G.dropS,duck,lean,hx:0,hz:-.05*hk,tilt:.3*hk,hurt:hk,ko:0,hands,dirs,arm:ARM,sh:shs,hd:cfg.src==='teclado'?null:[HF.R.hd,HF.L.hd],legs});
  G.meG={R:g.userData.P.hand[0].getWorldPosition(v3()),L:g.userData.P.hand[1].getWorldPosition(v3())};
- g.updateMatrixWorld(true);G.meEye=g.localToWorld(v3(lean*1.15,1.62-duck*.16,.02));
+ g.updateMatrixWorld(true);G.meEye=g.localToWorld(v3(lean*1.15,1.62-duck*.16-(G.dropS||0)/.9,.02));
 }
 // sua perna: no teclado, chute animado até o alvo; na câmera/Kinect, a perna que sobe imita a sua
 const CL={L:{},R:{}};
 function myKickTarget(type,g){if(!isFight()||!G.opp)return null;const o=G.opp,Po=o.userData.P,c=g.worldToLocal(o.localToWorld(v3(0,1,0)));
  const th=type==='chuteAlto'?g.worldToLocal(Po.head.getWorldPosition(v3())).y-.05:null;return{tz:c.z-(type==='chuteBaixo'?.08:.06),tx:c.x,th}}
-function myLeg(i,dt,duck,g){if(!isMT())return null;const sd=i?1:-1,h=i?'L':'R',c=CL[h];
- if(cfg.src==='teclado'){
+function myLeg(i,dt,duck,g){const sd=i?1:-1,h=i?'L':'R',c=CL[h];
+ if(cfg.src==='teclado'){if(!isMT())return null;
   if(lastKick&&lastKick.leg===h&&now-lastKick.t<KDUR[lastKick.type]){const tg=myKickTarget(lastKick.type,g)||{tz:.85,tx:0,th:null};return legPath(lastKick.type,(now-lastKick.t)/KDUR[lastKick.type],sd,tg.tz,tg.tx,tg.th)}
   return legCheck(h)?CHECKLEG(sd):null}
  const d=LD[h],w=pose&&pose.w;if(!w||!LG.ok||!w.lkn)return null;
- if(d.state!=='go'&&d.ah<.1&&d.kh<.6){c.Ai=null;return null} // pé no chão: fica na base
  const amp=cfg.src==='kinect'?1:1.4,dv=(a,b)=>{const x=-(b.x-a.x),y=b.y-a.y,z=(b.z-a.z)*amp,n=Math.hypot(x,y,z)||1;return v3(x/n,y/n,z/n)};
- const Hw=w[h==='L'?'lh':'rh'],Kw=w[h==='L'?'lkn':'rkn'],Aw=w[h==='L'?'la':'ra'],hz=d.state==='go'||now-d.endT<250?clamp((F.dist||.9)-.55,.1,.45):0;
- const Hp=v3(sd*.1,.9-duck*.144,hz),K=Hp.clone().add(dv(Hw,Kw).multiplyScalar(.41)),A=K.clone().add(dv(Kw,Aw).multiplyScalar(.41));if(A.y<.1)A.y=.1;
+ const Hw=w[h==='L'?'lh':'rh'],Kw=w[h==='L'?'lkn':'rkn'],Aw=w[h==='L'?'la':'ra'],hz=isMT()&&(d.state==='go'||now-d.endT<250)?clamp((F.dist||.9)-.55,.1,.45):0;
+ const Hp=v3(sd*.1,.9-duck*.144,hz),K=Hp.clone().add(dv(Hw,Kw).multiplyScalar(.41)),A=K.clone().add(dv(Kw,Aw).multiplyScalar(.41));
  c.Ai=c.Ai?c.Ai.lerp(A,1-Math.exp(-dt*28)):A;
  return{A:c.Ai.clone(),pole:[K.x-Hp.x,K.y-Hp.y,K.z-Hp.z],hz}}
 function legSpeeds(dt){const Lg=G.me.userData.L;if(!Lg)return;for(const[h,i]of[['L',1],['R',0]]){const c=CL[h],l=Lg[i],m=l.K.clone().add(l.A).multiplyScalar(.5).sub(l.Hp),kn=l.K.clone().sub(l.Hp),k=1/Math.max(dt,.008);
